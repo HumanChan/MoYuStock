@@ -1,12 +1,10 @@
-
 import { Stock, ChartPoint, KLinePoint } from '../types';
 
 // Safe float parser
-const safeFloat = (val: string | number | undefined): number => {
-    if (val === '-' || val === undefined || val === null || val === '') return 0;
-    if (typeof val === 'number') return val;
-    const parsed = parseFloat(val as string);
-    return isNaN(parsed) ? 0 : parsed;
+const safeFloat = (v: any): number | undefined => {
+    if (v === undefined || v === null || v === '-' || v === '') return undefined;
+    const f = parseFloat(v);
+    return isNaN(f) ? undefined : f;
 };
 
 // Search Stocks
@@ -136,8 +134,8 @@ export const getIntradayChart = async (secid: string): Promise<ChartPoint[]> => 
                 const [time, price, avg] = line.split(',');
                 return {
                     time: time.substring(11, 16), // "2023-01-01 09:30" -> "09:30"
-                    price: safeFloat(price),
-                    avg: safeFloat(avg),
+                    price: safeFloat(price) || 0,
+                    avg: safeFloat(avg) || 0,
                 };
             });
         }
@@ -166,11 +164,11 @@ export const getKLineChart = async (secid: string, period: number = 101): Promis
                 const [date, open, close, high, low, volume] = line.split(',');
                 return {
                     date: date,
-                    open: safeFloat(open),
-                    close: safeFloat(close),
-                    high: safeFloat(high),
-                    low: safeFloat(low),
-                    volume: safeFloat(volume),
+                    open: safeFloat(open) || 0,
+                    close: safeFloat(close) || 0,
+                    high: safeFloat(high) || 0,
+                    low: safeFloat(low) || 0,
+                    volume: safeFloat(volume) || 0,
                 };
             });
         }

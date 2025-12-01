@@ -617,13 +617,13 @@ const App: React.FC = () => {
                           <div className="flex items-center gap-4">
                             <div className="text-right">
                               <div className={`text-base font-bold font-mono tracking-tight ${accentColor}`}>
-                                {stock.price ? stock.price.toFixed(stock.type === 'crypto' && stock.price < 1 ? 4 : 2) : '--'}
+                                {stock.price != null ? stock.price.toFixed(stock.type === 'crypto' && stock.price < 1 ? 4 : 2) : '--'}
                               </div>
                               <div className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-block ${isZero
                                 ? 'bg-muted text-muted-foreground'
                                 : (isUp ? 'bg-red-50 text-red-600 dark:bg-red-500/20 dark:text-red-300' : 'bg-green-50 text-green-700 dark:bg-green-500/20 dark:text-green-300')
                                 }`}>
-                                {stock.percent ? (isUp ? '+' : '') + stock.percent.toFixed(2) + '%' : '--'}
+                                {stock.percent != null ? (isUp ? '+' : '') + stock.percent.toFixed(2) + '%' : '--'}
                               </div>
                             </div>
 
@@ -683,12 +683,12 @@ const App: React.FC = () => {
               {/* Row 1 */}
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">昨收</span>
-                <span className="font-mono font-medium">{selectedInfoStock.preClose ? selectedInfoStock.preClose.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.preClose != null ? selectedInfoStock.preClose.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">今开</span>
                 <span className={cn("font-mono font-medium", selectedInfoStock.open && selectedInfoStock.preClose ? (selectedInfoStock.open > selectedInfoStock.preClose ? 'text-red-500' : (selectedInfoStock.open < selectedInfoStock.preClose ? 'text-green-500' : '')) : '')}>
-                  {selectedInfoStock.open ? selectedInfoStock.open.toFixed(2) : '--'}
+                  {selectedInfoStock.open != null ? selectedInfoStock.open.toFixed(2) : '--'}
                 </span>
               </div>
               <div className="flex flex-col gap-1">
@@ -703,55 +703,55 @@ const App: React.FC = () => {
               {/* Row 2 */}
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">最高</span>
-                <span className="font-mono font-medium text-red-500">{selectedInfoStock.high ? selectedInfoStock.high.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium text-red-500">{selectedInfoStock.high != null ? selectedInfoStock.high.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">最低</span>
-                <span className="font-mono font-medium text-green-500">{selectedInfoStock.low ? selectedInfoStock.low.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium text-green-500">{selectedInfoStock.low != null ? selectedInfoStock.low.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">量比</span>
                 <span className={cn("font-mono font-medium", (selectedInfoStock.volumeRatio || 0) > 1 ? 'text-red-500' : 'text-green-500')}>
-                  {selectedInfoStock.volumeRatio ? selectedInfoStock.volumeRatio.toFixed(2) : '--'}
+                  {selectedInfoStock.volumeRatio != null ? selectedInfoStock.volumeRatio.toFixed(2) : '--'}
                 </span>
               </div>
 
               {/* Row 3 */}
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">成交量</span>
-                <span className="font-mono font-medium">{selectedInfoStock.volume ? (selectedInfoStock.volume / 10000).toFixed(2) + '万' : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.volume != null ? (selectedInfoStock.volume / 10000).toFixed(2) + '万' : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">成交额</span>
-                <span className="font-mono font-medium">{selectedInfoStock.amount ? (selectedInfoStock.amount / 100000000).toFixed(2) + '亿' : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.amount != null ? (selectedInfoStock.amount / 100000000).toFixed(2) + '亿' : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">换手率</span>
-                <span className="font-mono font-medium">{selectedInfoStock.turnoverRate ? selectedInfoStock.turnoverRate.toFixed(2) + '%' : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.turnoverRate != null ? selectedInfoStock.turnoverRate.toFixed(2) + '%' : '--'}</span>
               </div>
 
               {/* Row 4 */}
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">市盈(动)</span>
-                <span className="font-mono font-medium">{selectedInfoStock.peDynamic ? selectedInfoStock.peDynamic.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.peDynamic != null ? selectedInfoStock.peDynamic.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">市盈(静)</span>
-                <span className="font-mono font-medium">{selectedInfoStock.peStatic ? selectedInfoStock.peStatic.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.peStatic != null ? selectedInfoStock.peStatic.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">市盈(TTM)</span>
-                <span className="font-mono font-medium">{selectedInfoStock.peTTM ? selectedInfoStock.peTTM.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.peTTM != null ? selectedInfoStock.peTTM.toFixed(2) : '--'}</span>
               </div>
 
               {/* Row 5 */}
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">市净率</span>
-                <span className="font-mono font-medium">{selectedInfoStock.pb ? selectedInfoStock.pb.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.pb != null ? selectedInfoStock.pb.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1 col-span-2">
                 <span className="text-xs text-muted-foreground">总市值</span>
-                <span className="font-mono font-medium">{selectedInfoStock.marketCap ? (selectedInfoStock.marketCap / 100000000).toFixed(2) + '亿' : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.marketCap != null ? (selectedInfoStock.marketCap / 100000000).toFixed(2) + '亿' : '--'}</span>
               </div>
             </div>
           )}
