@@ -7,6 +7,15 @@ const safeFloat = (v: any): number | undefined => {
     return isNaN(f) ? undefined : f;
 };
 
+// Helper to infer market from secid
+export const getMarketFromSecid = (secid: string): 'CN' | 'HK' | 'US' | 'Other' => {
+    const [type] = secid.split('.');
+    if (['0', '1'].includes(type)) return 'CN';
+    if (type === '116') return 'HK';
+    if (['105', '106', '107'].includes(type)) return 'US';
+    return 'CN'; // Default fallback
+};
+
 // Search Stocks
 export const searchStocks = async (keyword: string): Promise<Stock[]> => {
     if (!keyword) return [];
@@ -24,10 +33,14 @@ export const searchStocks = async (keyword: string): Promise<Stock[]> => {
             .then(async res => {
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const text = await res.text();
-                if (!text) return { QuotationCodeTable: { Data: [] } };
-                return JSON.parse(text);
+                if (!text) return { QuotationCodeTable: { Data: [] }, Type: t };
+                const json = JSON.parse(text);
+                return { ...json, Type: t };
             })
-            .then(res => res?.QuotationCodeTable?.Data || [])
+            .then(res => {
+                const data = res?.QuotationCodeTable?.Data || [];
+                return data.map((item: any) => ({ ...item, _searchType: res.Type }));
+            })
             .catch(e => {
                 // Suppress warnings for empty responses or known issues
                 if (e instanceof SyntaxError && e.message.includes('JSON')) {
@@ -53,10 +66,16 @@ export const searchStocks = async (keyword: string): Promise<Stock[]> => {
             // Use QuoteID if available (e.g., "105|AAPL" -> "105.AAPL"), else guess
             const secid = item.QuoteID ? item.QuoteID.replace('|', '.') : `${secidType}.${item.Code}`;
 
+            let market: 'CN' | 'HK' | 'US' | 'Other' = 'CN';
+            if (item._searchType === 14) market = 'CN';
+            else if (item._searchType === 31) market = 'HK';
+            else if (item._searchType === 41) market = 'US';
+
             return {
                 code: item.Code,
                 name: item.Name,
                 secid: secid,
+                market: market,
             };
         });
 

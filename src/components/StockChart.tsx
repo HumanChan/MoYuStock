@@ -4,7 +4,7 @@ import {
   ComposedChart, Line, Bar
 } from 'recharts';
 import { Stock, ChartPoint, KLinePoint, ChartType } from '../types';
-import { getIntradayChart, getKLineChart } from '../services/eastMoneyService';
+import { getIntradayChart, getKLineChart, getMarketFromSecid } from '../services/eastMoneyService';
 import { getCryptoChartData } from '../services/binanceService';
 import { Loader2, ArrowLeft, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ const dataCache = new Map<string, any>();
 
 // Helper to format volume numbers
 const formatTooltipVolume = (val: number) => {
+  if (typeof val !== 'number' || isNaN(val)) return '--';
   if (val >= 1000000000) return (val / 1000000000).toFixed(2) + 'B';
   if (val >= 100000000) return (val / 100000000).toFixed(2) + '亿';
   if (val >= 1000000) return (val / 1000000).toFixed(2) + 'M';
@@ -30,10 +31,11 @@ const formatTooltipVolume = (val: number) => {
 
 // --- Custom Tooltip Component for K-Line ---
 const CustomKLineTooltip = ({ active, payload, priceFormatter, showMA }: any) => {
-  if (!active || !payload || !payload.length) return null;
+  if (!active || !payload || !payload.length || !payload[0]) return null;
 
   // Payload[0] is the first data item. We need the full payload object from the data array.
   const data = payload[0].payload;
+  if (!data) return null;
 
   // Determine color based on Open/Close
   const isUp = data.close >= data.open;
@@ -297,9 +299,26 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
   };
 
   // Format price decimals based on asset type and value
-  const formatPrice = (val: number) => {
+  const formatAxisPrice = (val: number) => {
+    if (typeof val !== 'number' || isNaN(val)) return '';
     if (stock.type === 'crypto' && val < 1) return val.toFixed(4);
     return val.toFixed(2);
+  };
+
+  const getCurrencySymbol = () => {
+    if (stock.type === 'crypto') return '$';
+    // Ensure we have a fallback if stock.market is missing
+    const market = stock.market || (stock.secid ? getMarketFromSecid(stock.secid) : 'CN');
+    switch (market) {
+      case 'HK': return 'HK$';
+      case 'US': return '$';
+      case 'CN': default: return '¥';
+    }
+  };
+
+  const formatDisplayPrice = (val: number) => {
+    if (typeof val !== 'number' || isNaN(val)) return '--';
+    return getCurrencySymbol() + formatAxisPrice(val);
   };
 
   const tabs = [
@@ -317,9 +336,13 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
         if (index < days - 1) return null;
         let sum = 0;
         for (let i = 0; i < days; i++) {
-          sum += array[index - i].close;
+          const val = array[index - i].close;
+          if (typeof val !== 'number' || isNaN(val)) return null;
+          sum += val;
         }
         const avg = sum / days;
+        if (isNaN(avg)) return null;
+
         // Rounding to avoid long floats (e.g. 230.492000002)
         // Use 4 decimals for crypto, 2 for stocks generally
         const decimals = stock.type === 'crypto' ? 4 : 2;
@@ -422,7 +445,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
             <div>
               <h2 className="text-lg font-bold text-foreground leading-none">{stock.name}</h2>
               <div className={`flex items-baseline gap-2 mt-1 ${isUp ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
-                <span className="text-2xl font-mono font-bold tracking-tight">{stock.price ? formatPrice(stock.price) : '--'}</span>
+                <span className="text-2xl font-mono font-bold tracking-tight">{stock.price ? formatDisplayPrice(stock.price) : '--'}</span>
                 <div className="flex items-center text-xs font-bold">
                   <span className="opacity-70 mr-1 text-[10px] font-normal text-muted-foreground">幅:</span>
                   <span>{stock.percent && stock.percent > 0 ? '+' : ''}{stock.percent?.toFixed(2)}%</span>
@@ -434,24 +457,24 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
             <div className="grid grid-cols-3 gap-x-4 gap-y-1 text-[10px] text-right">
               <div className="flex flex-col">
                 <span className="text-muted-foreground scale-90 origin-right">昨收</span>
-                <span className="font-mono">{stock.preClose ? formatPrice(stock.preClose) : '--'}</span>
+                <span className="font-mono">{stock.preClose ? formatDisplayPrice(stock.preClose) : '--'}</span>
               </div>
               <div className="flex flex-col">
                 <span className="text-muted-foreground scale-90 origin-right">今开</span>
                 <span className={cn("font-mono", stock.open && stock.preClose ? (stock.open > stock.preClose ? 'text-red-500' : (stock.open < stock.preClose ? 'text-green-500' : '')) : '')}>
-                  {stock.open ? formatPrice(stock.open) : '--'}
+                  {stock.open ? formatDisplayPrice(stock.open) : '--'}
                 </span>
               </div>
               <div className="flex flex-col">
                 <span className="text-muted-foreground scale-90 origin-right">最高</span>
                 <span className={cn("font-mono", stock.high && stock.preClose ? (stock.high > stock.preClose ? 'text-red-500' : (stock.high < stock.preClose ? 'text-green-500' : '')) : '')}>
-                  {stock.high ? formatPrice(stock.high) : '--'}
+                  {stock.high ? formatDisplayPrice(stock.high) : '--'}
                 </span>
               </div>
               <div className="flex flex-col">
                 <span className="text-muted-foreground scale-90 origin-right">最低</span>
                 <span className={cn("font-mono", stock.low && stock.preClose ? (stock.low > stock.preClose ? 'text-red-500' : (stock.low < stock.preClose ? 'text-green-500' : '')) : '')}>
-                  {stock.low ? formatPrice(stock.low) : '--'}
+                  {stock.low ? formatDisplayPrice(stock.low) : '--'}
                 </span>
               </div>
               <div className="flex flex-col">
@@ -466,7 +489,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                 <span className="text-muted-foreground scale-90 origin-right">均价</span>
                 <span className="font-mono text-yellow-500">
                   {intradayData.length > 0 && intradayData[intradayData.length - 1].avg
-                    ? formatPrice(intradayData[intradayData.length - 1].avg!)
+                    ? formatDisplayPrice(intradayData[intradayData.length - 1].avg!)
                     : '--'}
                 </span>
               </div>
@@ -497,7 +520,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
 
       {/* Chart Canvas */}
       <div
-        className="flex-1 w-full min-h-[200px] relative cursor-pointer active:cursor-grabbing"
+        className="flex-1 w-full min-h-[200px] min-w-0 relative cursor-pointer active:cursor-grabbing"
         ref={chartContainerRef}
         onClick={() => setShowMA(!showMA)}
       >
@@ -542,9 +565,10 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                   tickLine={false}
                   tickCount={5}
                   width={45}
-                  tickFormatter={formatPrice}
+                  tickFormatter={formatAxisPrice}
                 />
                 <Tooltip
+                  content={<CustomKLineTooltip priceFormatter={formatDisplayPrice} showMA={false} />}
                   contentStyle={{
                     backgroundColor: tooltipBg,
                     border: 'none',
@@ -584,37 +608,40 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                 <XAxis
                   dataKey="date"
                   tick={{ fontSize: 10, fill: axisColor }}
-                  tickFormatter={(val) => val.slice(5)}
                   axisLine={false}
                   tickLine={false}
+                  interval="preserveStartEnd"
                   minTickGap={30}
                   dy={5}
                 />
                 <YAxis
-                  domain={getDomain}
+                  domain={['auto', 'auto']}
                   tick={{ fontSize: 10, fill: axisColor }}
                   axisLine={false}
                   tickLine={false}
+                  tickCount={5}
                   width={45}
-                  tickFormatter={formatPrice}
+                  tickFormatter={formatAxisPrice}
                 />
-                {/* Custom Tooltip with Highlight Cursor */}
                 <Tooltip
-                  content={<CustomKLineTooltip priceFormatter={formatPrice} showMA={showMA} />}
-                  cursor={{ stroke: axisColor, strokeWidth: 1, strokeDasharray: '4 4' }}
+                  content={<CustomKLineTooltip priceFormatter={formatDisplayPrice} showMA={showMA} />}
+                  cursor={{ stroke: gridColor, strokeWidth: 1, strokeDasharray: '4 4' }}
                 />
-
+                {/* Moving Averages */}
+                {showMA && (
+                  <>
+                    <Line type="monotone" dataKey="ma5" stroke="#eab308" strokeWidth={1} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="ma10" stroke="#3b82f6" strokeWidth={1} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="ma20" stroke="#a855f7" strokeWidth={1} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="ma30" stroke="#22c55e" strokeWidth={1} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="ma60" stroke="#94a3b8" strokeWidth={1} dot={false} isAnimationActive={false} />
+                  </>
+                )}
                 <Bar
                   dataKey="wick"
                   shape={<CandleStickShape />}
                   isAnimationActive={false}
                 />
-                {/* Moving Averages */}
-                <Line type="monotone" dataKey="ma5" stroke="#eab308" strokeWidth={1} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="ma10" stroke="#3b82f6" strokeWidth={1} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="ma20" stroke="#a855f7" strokeWidth={1} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="ma30" stroke="#22c55e" strokeWidth={1} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="ma60" stroke="#94a3b8" strokeWidth={1} dot={false} isAnimationActive={false} />
               </ComposedChart>
             )}
           </ResponsiveContainer>

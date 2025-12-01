@@ -3,6 +3,7 @@ export interface Stock {
   code: string;
   name: string;
   secid: string; // EastMoney format: 1.600000 or 0.000001, OR Binance Symbol: BTCUSDT
+  market?: 'CN' | 'HK' | 'US' | 'Other'; // Market identifier
   type?: 'stock' | 'crypto'; // Defaults to 'stock' if undefined
   price?: number;
   change?: number;

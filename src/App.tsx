@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Stock, Group } from './types';
-import { searchStocks, getStockQuotes } from './services/eastMoneyService';
+import { searchStocks, getStockQuotes, getMarketFromSecid } from './services/eastMoneyService';
 import { searchCrypto, getCryptoQuotes } from './services/binanceService';
 import StockChart from './components/StockChart';
 import { useStorage } from './hooks/useStorage';
@@ -90,12 +90,28 @@ const App: React.FC = () => {
   // Drag & Drop State (Groups)
   const [draggedGroupIdx, setDraggedGroupIdx] = useState<number | null>(null);
 
-  // --- Helpers ---
+  //  // Helpers
   const activeGroupIndex = groups.findIndex(g => g.id === activeGroupId);
   const activeGroup = groups[activeGroupIndex] || groups[0]; // Fallback
 
+  // Use ref to access latest activeGroup in polling effect without triggering re-runs
+  const activeGroupRef = useRef(activeGroup);
+  useEffect(() => {
+    activeGroupRef.current = activeGroup;
+  }, [activeGroup]);
+
   // Auto-height logic: if in list view, not managing groups, and stocks < 4
   const isCompact = view === 'list' && !isManagingGroups && activeGroup.stocks.length < 4;
+
+  const getCurrencySymbol = (stock: Stock) => {
+    if (stock.type === 'crypto') return '$';
+    const market = stock.market || getMarketFromSecid(stock.secid);
+    switch (market) {
+      case 'HK': return 'HK$';
+      case 'US': return '$';
+      case 'CN': default: return '¥';
+    }
+  };
 
   // Flash Effect State
   const [flashSet, setFlashSet] = useState<Set<string>>(new Set());
@@ -133,16 +149,17 @@ const App: React.FC = () => {
     let timeoutId: NodeJS.Timeout;
 
     const fetchPrices = async () => {
-      if (!activeGroup || activeGroup.stocks.length === 0 || isManagingGroups) {
+      const currentGroup = activeGroupRef.current;
+      if (!currentGroup || currentGroup.stocks.length === 0 || isManagingGroups) {
         timeoutId = setTimeout(fetchPrices, 1000);
         return;
       }
 
-      const emSecids = activeGroup.stocks
+      const emSecids = currentGroup.stocks
         .filter(s => s.type !== 'crypto')
         .map(s => s.secid);
 
-      const cryptoSymbols = activeGroup.stocks
+      const cryptoSymbols = currentGroup.stocks
         .filter(s => s.type === 'crypto')
         .map(s => s.secid);
 
@@ -608,7 +625,7 @@ const App: React.FC = () => {
                               <div className="flex items-center gap-2">
                                 <div className="text-xs text-muted-foreground font-mono tracking-tight">{stock.code}</div>
                                 <div className="text-[10px] text-muted-foreground/70 font-medium">
-                                  成交 {formatAmount(stock.amount, stock.type)}
+                                  成交 {getCurrencySymbol(stock)}{formatAmount(stock.amount, stock.type)}
                                 </div>
                               </div>
                             </div>
@@ -617,7 +634,7 @@ const App: React.FC = () => {
                           <div className="flex items-center gap-4">
                             <div className="text-right">
                               <div className={`text-base font-bold font-mono tracking-tight ${accentColor}`}>
-                                {stock.price != null ? stock.price.toFixed(stock.type === 'crypto' && stock.price < 1 ? 4 : 2) : '--'}
+                                {stock.price != null ? getCurrencySymbol(stock) + stock.price.toFixed(stock.type === 'crypto' && stock.price < 1 ? 4 : 2) : '--'}
                               </div>
                               <div className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-block ${isZero
                                 ? 'bg-muted text-muted-foreground'
@@ -683,12 +700,12 @@ const App: React.FC = () => {
               {/* Row 1 */}
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">昨收</span>
-                <span className="font-mono font-medium">{selectedInfoStock.preClose != null ? selectedInfoStock.preClose.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.preClose != null ? getCurrencySymbol(selectedInfoStock) + selectedInfoStock.preClose.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">今开</span>
                 <span className={cn("font-mono font-medium", selectedInfoStock.open && selectedInfoStock.preClose ? (selectedInfoStock.open > selectedInfoStock.preClose ? 'text-red-500' : (selectedInfoStock.open < selectedInfoStock.preClose ? 'text-green-500' : '')) : '')}>
-                  {selectedInfoStock.open != null ? selectedInfoStock.open.toFixed(2) : '--'}
+                  {selectedInfoStock.open != null ? getCurrencySymbol(selectedInfoStock) + selectedInfoStock.open.toFixed(2) : '--'}
                 </span>
               </div>
               <div className="flex flex-col gap-1">
@@ -703,11 +720,11 @@ const App: React.FC = () => {
               {/* Row 2 */}
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">最高</span>
-                <span className="font-mono font-medium text-red-500">{selectedInfoStock.high != null ? selectedInfoStock.high.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium text-red-500">{selectedInfoStock.high != null ? getCurrencySymbol(selectedInfoStock) + selectedInfoStock.high.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">最低</span>
-                <span className="font-mono font-medium text-green-500">{selectedInfoStock.low != null ? selectedInfoStock.low.toFixed(2) : '--'}</span>
+                <span className="font-mono font-medium text-green-500">{selectedInfoStock.low != null ? getCurrencySymbol(selectedInfoStock) + selectedInfoStock.low.toFixed(2) : '--'}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">量比</span>
@@ -723,7 +740,9 @@ const App: React.FC = () => {
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">成交额</span>
-                <span className="font-mono font-medium">{selectedInfoStock.amount != null ? (selectedInfoStock.amount / 100000000).toFixed(2) + '亿' : '--'}</span>
+                <span className={cn("font-mono font-medium", (selectedInfoStock.amount || 0) > 10000000000 ? 'text-red-500' : '')}>
+                  {selectedInfoStock.amount != null ? getCurrencySymbol(selectedInfoStock) + (selectedInfoStock.amount / 100000000).toFixed(2) + '亿' : '--'}
+                </span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">换手率</span>
@@ -751,7 +770,7 @@ const App: React.FC = () => {
               </div>
               <div className="flex flex-col gap-1 col-span-2">
                 <span className="text-xs text-muted-foreground">总市值</span>
-                <span className="font-mono font-medium">{selectedInfoStock.marketCap != null ? (selectedInfoStock.marketCap / 100000000).toFixed(2) + '亿' : '--'}</span>
+                <span className="font-mono font-medium">{selectedInfoStock.marketCap != null ? getCurrencySymbol(selectedInfoStock) + (selectedInfoStock.marketCap / 100000000).toFixed(2) + '亿' : '--'}</span>
               </div>
             </div>
           )}
