@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
-  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
+  Area, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
   ComposedChart, Line, Bar
 } from 'recharts';
 import { Stock, ChartPoint, KLinePoint, ChartType } from '../types';
@@ -29,7 +29,7 @@ const formatTooltipVolume = (val: number) => {
 };
 
 // --- Custom Tooltip Component for K-Line ---
-const CustomKLineTooltip = ({ active, payload, label, priceFormatter, showMA }: any) => {
+const CustomKLineTooltip = ({ active, payload, priceFormatter, showMA }: any) => {
   if (!active || !payload || !payload.length) return null;
 
   // Payload[0] is the first data item. We need the full payload object from the data array.
@@ -242,65 +242,35 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
     fetchData();
   }, [stock.secid, stock.type, chartType]);
 
-  // Real-time WebSocket for Crypto Intraday
+  // Real-time Polling for Crypto Intraday (1s interval)
   useEffect(() => {
     // Only for Crypto and Intraday view
     if (stock.type !== 'crypto' || chartType !== ChartType.Intraday) return;
 
-    // Use lower case symbol for binance streams
-    const symbol = stock.secid.toLowerCase();
-    const ws = new WebSocket(`wss://data-stream.binance.vision/ws/${symbol}@kline_1m`);
-
-    ws.onmessage = (event) => {
+    let isMounted = true;
+    const intervalId = setInterval(async () => {
       try {
-        const msg = JSON.parse(event.data);
-        if (msg.e === 'kline') {
-          const k = msg.k;
-          const currentPrice = parseFloat(k.c);
+        // Re-fetch the entire intraday chart or just the latest point?
+        // getCryptoChartData fetches klines. 
+        // For 1s updates, fetching the whole kline history every second is heavy but robust.
+        // Given the user asked for "1s interval HTTP polling", let's do it.
+        const data = await getCryptoChartData(stock.secid, chartType);
+        const iData = data as ChartPoint[];
 
-          // Format time to HH:MM
-          const date = new Date(k.t);
-          const hours = date.getHours().toString().padStart(2, '0');
-          const minutes = date.getMinutes().toString().padStart(2, '0');
-          const timeStr = `${hours}:${minutes}`;
-
-          setIntradayData((prevData) => {
-            if (!prevData || prevData.length === 0) return prevData;
-
-            const lastPoint = prevData[prevData.length - 1];
-            let newData = [...prevData];
-
-            if (lastPoint.time === timeStr) {
-              // Update existing point (candle still forming)
-              newData[newData.length - 1] = {
-                ...lastPoint,
-                price: currentPrice,
-                // For crypto intraday, use price as avg since real avg isn't in stream
-                avg: currentPrice
-              };
-            } else {
-              // New minute candle started
-              newData.push({
-                time: timeStr,
-                price: currentPrice,
-                avg: currentPrice
-              });
-            }
-
-            // Update Global Cache so switching tabs preserves the live data
-            const cacheKey = `${stock.secid}_${ChartType.Intraday}_${stock.type}`;
-            dataCache.set(cacheKey, newData);
-
-            return newData;
-          });
+        if (isMounted && iData.length > 0) {
+          // Update Cache
+          const cacheKey = `${stock.secid}_${ChartType.Intraday}_${stock.type}`;
+          dataCache.set(cacheKey, iData);
+          setIntradayData(iData);
         }
       } catch (e) {
-        console.error("WS Error", e);
+        console.error("Polling Error", e);
       }
-    };
+    }, 1000);
 
     return () => {
-      ws.close();
+      isMounted = false;
+      clearInterval(intervalId);
     };
   }, [stock.secid, stock.type, chartType]);
 
@@ -315,7 +285,8 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
   const tooltipText = isDark ? '#fafafa' : '#09090b';
 
   // Domain Calculation
-  const getDomain = ([dataMin, dataMax]: [number, number]): [number, number] => {
+  const getDomain = (domain: any): [number, number] => {
+    const [dataMin, dataMax] = domain;
     if (!isFinite(dataMin) || !isFinite(dataMax)) return [0, 0];
     if (dataMin === dataMax) {
       const buffer = dataMin === 0 ? 1 : Math.abs(dataMin * 0.02);
@@ -480,7 +451,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
 
       {/* Chart Canvas */}
       <div
-        className="flex-1 w-full min-h-0 relative cursor-pointer active:cursor-grabbing"
+        className="flex-1 w-full min-h-[200px] relative cursor-pointer active:cursor-grabbing"
         ref={chartContainerRef}
         onClick={() => setShowMA(!showMA)}
       >

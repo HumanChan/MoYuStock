@@ -5,11 +5,10 @@ import { searchCrypto, getCryptoQuotes } from './services/binanceService';
 import StockChart from './components/StockChart';
 import { useStorage } from './hooks/useStorage';
 import { Search, Plus, Trash2, Sun, Moon, Sparkles, Pin, GripVertical, Check, X, Settings, Bitcoin, TrendingUp } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
 // Default initial stocks
@@ -90,64 +89,113 @@ const App: React.FC = () => {
   // Auto-height logic: if in list view, not managing groups, and stocks < 4
   const isCompact = view === 'list' && !isManagingGroups && activeGroup.stocks.length < 4;
 
-  // ... Effects ... (omitted for brevity in replacement if possible, but replace_file_content needs contiguous block)
-  // Actually, I can't easily insert `isCompact` without replacing a huge block or multiple blocks.
-  // Let's just define `isCompact` right before return or inside the render logic if possible, 
-  // OR just replace the top block for theme and the bottom block for render.
+  // Flash Effect State
+  const [flashSet, setFlashSet] = useState<Set<string>>(new Set());
+  const flashTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
-  // Strategy:
-  // 1. Replace the theme line.
-  // 2. Replace the return statement to include isCompact logic and className changes.
+  const triggerFlash = (code: string) => {
+    setFlashSet(prev => {
+      const newSet = new Set(prev);
+      newSet.add(code);
+      return newSet;
+    });
 
-  // Let's do the theme line first.
+    if (flashTimers.current.has(code)) {
+      clearTimeout(flashTimers.current.get(code)!);
+    }
+
+    const timer = setTimeout(() => {
+      setFlashSet(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(code);
+        return newSet;
+      });
+      flashTimers.current.delete(code);
+    }, 500);
+
+    flashTimers.current.set(code, timer);
+  };
 
 
   // --- Effects ---
-  // Polling Prices (Mixed Data Sources)
+
+  // Stock & Crypto Adaptive Polling
   useEffect(() => {
+    let isMounted = true;
+    let timeoutId: NodeJS.Timeout;
+
     const fetchPrices = async () => {
-      if (!activeGroup || activeGroup.stocks.length === 0 || isManagingGroups) return;
+      if (!activeGroup || activeGroup.stocks.length === 0 || isManagingGroups) {
+        timeoutId = setTimeout(fetchPrices, 1000);
+        return;
+      }
 
-      // Separate stocks by type
-      const emSecids: string[] = [];
-      const cryptoSymbols: string[] = [];
+      const emSecids = activeGroup.stocks
+        .filter(s => s.type !== 'crypto')
+        .map(s => s.secid);
 
-      activeGroup.stocks.forEach(s => {
-        if (s.type === 'crypto') {
-          cryptoSymbols.push(s.secid);
-        } else {
-          // Default to stock if type is undefined (backward compatibility)
-          emSecids.push(s.secid);
-        }
-      });
+      const cryptoSymbols = activeGroup.stocks
+        .filter(s => s.type === 'crypto')
+        .map(s => s.secid);
 
       const promises: Promise<Partial<Stock>[]>[] = [];
 
       if (emSecids.length > 0) promises.push(getStockQuotes(emSecids));
       if (cryptoSymbols.length > 0) promises.push(getCryptoQuotes(cryptoSymbols));
 
-      const results = await Promise.all(promises);
-      const updates = results.flat();
+      if (promises.length > 0) {
+        try {
+          const results = await Promise.all(promises);
+          const updates = results.flat();
 
-      setGroups(prevGroups => {
-        const newGroups = [...prevGroups];
-        const gIdx = newGroups.findIndex(g => g.id === activeGroupId);
-        if (gIdx === -1) return prevGroups;
+          if (isMounted && updates.length > 0) {
+            setGroups(prevGroups => {
+              const newGroups = [...prevGroups];
+              const gIdx = newGroups.findIndex(g => g.id === activeGroupId);
+              if (gIdx === -1) return prevGroups;
 
-        const currentStocks = newGroups[gIdx].stocks;
-        const updatedStocks = currentStocks.map(s => {
-          const update = updates.find(u => u.code === s.code);
-          return update ? { ...s, ...update } : s;
-        });
+              const currentStocks = newGroups[gIdx].stocks;
+              let hasChange = false;
 
-        newGroups[gIdx].stocks = updatedStocks;
-        return newGroups;
-      });
+              const updatedStocks = currentStocks.map(s => {
+                const update = updates.find(u => u.code === s.code);
+                if (update && update.price !== s.price) {
+                  hasChange = true;
+                  triggerFlash(s.code);
+                  return { ...s, ...update };
+                }
+                return s;
+              });
+
+              if (hasChange) {
+                newGroups[gIdx].stocks = updatedStocks;
+                return newGroups;
+              }
+              return prevGroups;
+            });
+          }
+        } catch (e) {
+          console.error("Poll failed", e);
+        }
+      }
+
+      // Adaptive Interval
+      // Trading time: 1s, Off-time: 5s (User requested 1s for everything, but let's keep adaptive for stocks if market closed? 
+      // User said "Directly apply 1s interval HTTP polling for everything". 
+      // So I should probably enforce 1s always or at least during trading/crypto which is 24/7.
+      // Since crypto is 24/7, and user wants 1s, let's just use 1s.)
+      const interval = 1000;
+      if (isMounted) {
+        timeoutId = setTimeout(fetchPrices, interval);
+      }
     };
 
     fetchPrices();
-    const interval = setInterval(fetchPrices, 3000);
-    return () => clearInterval(interval);
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timeoutId);
+    };
   }, [activeGroupId, isManagingGroups]);
 
   // Search Logic
@@ -540,7 +588,8 @@ const App: React.FC = () => {
                         onClick={() => openChart(stock)}
                         className={cn(
                           "group relative overflow-hidden transition-all cursor-pointer hover:border-primary/50",
-                          draggedStockIdx === idx && "opacity-40"
+                          draggedStockIdx === idx && "opacity-40",
+                          flashSet.has(stock.code) && "bg-primary/10 duration-75"
                         )}
                       >
                         <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" style={{ backgroundSize: '200% 100%' }} />
