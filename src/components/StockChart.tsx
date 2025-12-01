@@ -29,6 +29,34 @@ const formatTooltipVolume = (val: number) => {
   return val.toFixed(0);
 };
 
+// --- Custom Tooltip Component for Intraday ---
+const CustomIntradayTooltip = ({ active, payload, priceFormatter }: any) => {
+  if (!active || !payload || !payload.length || !payload[0]) return null;
+
+  const data = payload[0].payload;
+  if (!data) return null;
+
+  return (
+    <div className="bg-popover p-3 rounded-xl shadow-md border border-border text-xs z-50 min-w-[140px] pointer-events-none">
+      <div className="font-bold text-popover-foreground mb-2 border-b border-border pb-1">
+        {data.time}
+      </div>
+      <div className="grid grid-cols-[36px_1fr] gap-y-1 gap-x-2 items-center">
+        <span className="text-muted-foreground text-[10px] uppercase">Price</span>
+        <span className="text-right font-mono font-bold text-foreground">{priceFormatter(data.price)}</span>
+
+        <span className="text-muted-foreground text-[10px] uppercase">Avg</span>
+        <span className="text-right font-mono font-bold text-yellow-500">{data.avg ? priceFormatter(data.avg) : '--'}</span>
+
+        <span className="text-muted-foreground text-[10px] uppercase">Vol</span>
+        <span className="text-right font-mono text-popover-foreground opacity-80">
+          {formatTooltipVolume(data.volume)}
+        </span>
+      </div>
+    </div>
+  );
+};
+
 // --- Custom Tooltip Component for K-Line ---
 const CustomKLineTooltip = ({ active, payload, priceFormatter, showMA }: any) => {
   if (!active || !payload || !payload.length || !payload[0]) return null;
@@ -84,6 +112,12 @@ const CustomKLineTooltip = ({ active, payload, priceFormatter, showMA }: any) =>
     </div>
   );
 };
+
+// ... (keep CandleStickShape)
+
+// ... (inside StockChart)
+
+
 
 // --- Custom Shape for Standard Candlestick ---
 const CandleStickShape = (props: any) => {
@@ -154,7 +188,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
   const [error, setError] = useState<string | null>(null);
 
   // Toggle for MA details in Tooltip
-  const [showMA, setShowMA] = useState(false);
+  const [showMA, setShowMA] = useState(true);
 
   // State for K-Line Zooming
   const [zoomRange, setZoomRange] = useState<{ startIndex: number; endIndex: number } | null>(null);
@@ -568,7 +602,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                   tickFormatter={formatAxisPrice}
                 />
                 <Tooltip
-                  content={<CustomKLineTooltip priceFormatter={formatDisplayPrice} showMA={false} />}
+                  content={<CustomIntradayTooltip priceFormatter={formatDisplayPrice} />}
                   contentStyle={{
                     backgroundColor: tooltipBg,
                     border: 'none',
@@ -584,15 +618,6 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                 {stock.preClose && (
                   <ReferenceLine y={stock.preClose} stroke={gridColor} strokeDasharray="3 3" />
                 )}
-                <Line
-                  type="monotone"
-                  dataKey="avg"
-                  stroke="#eab308"
-                  strokeWidth={1.5}
-                  dot={false}
-                  activeDot={false}
-                  isAnimationActive={false}
-                />
                 <Area
                   type="monotone"
                   dataKey="price"
@@ -601,6 +626,15 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                   fillOpacity={1}
                   fill="url(#colorPrice)"
                   animationDuration={500}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="avg"
+                  stroke="#eab308"
+                  strokeWidth={1.5}
+                  dot={false}
+                  activeDot={false}
+                  isAnimationActive={false}
                 />
               </ComposedChart>
             ) : (

@@ -140,8 +140,9 @@ export const getStockQuotes = async (secids: string[]): Promise<Partial<Stock>[]
 
 // Get Intraday Chart Data (Time Sharing)
 export const getIntradayChart = async (secid: string): Promise<ChartPoint[]> => {
-    // f51: time, f53: price, f58: avg_price
-    const fields = 'f51,f53,f58';
+    // f51: time, f53: price, f58: avg_price, f55: volume
+    // NOTE: API returns fields sorted by ID, so order is f51, f53, f55, f58
+    const fields = 'f51,f53,f58,f55';
     // trends2 used for min chart
     const url = `https://push2.eastmoney.com/api/qt/stock/trends2/get?secid=${secid}&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13&fields2=${fields}&iscr=0`;
 
@@ -150,11 +151,13 @@ export const getIntradayChart = async (secid: string): Promise<ChartPoint[]> => 
         const res = await response.json();
         if (res && res.data && res.data.trends) {
             return res.data.trends.map((line: string) => {
-                const [time, price, avg] = line.split(',');
+                // API returns sorted fields: f51(time), f53(price), f55(volume), f58(avg)
+                const [time, price, volume, avg] = line.split(',');
                 return {
                     time: time.substring(11, 16), // "2023-01-01 09:30" -> "09:30"
                     price: safeFloat(price) || 0,
                     avg: safeFloat(avg) || 0,
+                    volume: safeFloat(volume) || 0
                 };
             });
         }
