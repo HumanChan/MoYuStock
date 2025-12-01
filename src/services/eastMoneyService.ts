@@ -80,9 +80,9 @@ export const searchStocks = async (keyword: string): Promise<Stock[]> => {
 export const getStockQuotes = async (secids: string[]): Promise<Partial<Stock>[]> => {
     if (secids.length === 0) return [];
     const secidsStr = secids.join(',');
-    // fields: f12 code, f14 name, f2 price, f3 percent, f4 change, f43 price(dup), f44 high, f45 low, f46 open, f60 preClose, f1 decimal, f6 amount(turnover)
+    // fields: f12 code, f14 name, f2 price, f3 percent, f4 change, f15 high, f16 low, f17 open, f18 preClose, f6 amount, f5 volume, f8 turnoverRate, f9 peDynamic, f23 pb, f20 marketCap, f115 peTTM, f114 peStatic, f10 volumeRatio
     // fltt=2 forces float return for some endpoints to avoid x100 integer scaling issues
-    const fields = 'f12,f14,f2,f3,f4,f44,f45,f46,f60,f6';
+    const fields = 'f12,f14,f2,f3,f4,f15,f16,f17,f18,f6,f5,f8,f9,f23,f20,f115,f114,f10';
     const url = `https://push2.eastmoney.com/api/qt/ulist.np/get?secids=${secidsStr}&fields=${fields}&fltt=2&invt=2`;
 
     try {
@@ -98,11 +98,19 @@ export const getStockQuotes = async (secids: string[]): Promise<Partial<Stock>[]
                     price: safeFloat(item.f2),
                     percent: safeFloat(item.f3),
                     change: safeFloat(item.f4),
-                    high: safeFloat(item.f44),
-                    low: safeFloat(item.f45),
-                    open: safeFloat(item.f46),
-                    preClose: safeFloat(item.f60),
+                    high: safeFloat(item.f15),
+                    low: safeFloat(item.f16),
+                    open: safeFloat(item.f17),
+                    preClose: safeFloat(item.f18),
                     amount: safeFloat(item.f6),
+                    volume: safeFloat(item.f5),
+                    turnoverRate: safeFloat(item.f8),
+                    peDynamic: safeFloat(item.f9),
+                    pb: safeFloat(item.f23),
+                    marketCap: safeFloat(item.f20),
+                    peTTM: safeFloat(item.f115),
+                    peStatic: safeFloat(item.f114),
+                    volumeRatio: safeFloat(item.f10),
                 };
             });
         }

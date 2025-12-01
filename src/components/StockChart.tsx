@@ -418,12 +418,58 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
         </Button>
 
         <div className="flex-1">
-          <h2 className="text-lg font-bold text-foreground leading-none">{stock.name}</h2>
-          <div className={`flex items-baseline gap-2 mt-1 ${isUp ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
-            <span className="text-xl font-mono font-bold tracking-tight">{stock.price ? formatPrice(stock.price) : '--'}</span>
-            <div className="flex items-center text-xs font-bold">
-              <span className="opacity-70 mr-1 text-[10px] font-normal text-muted-foreground">幅:</span>
-              <span>{stock.percent && stock.percent > 0 ? '+' : ''}{stock.percent?.toFixed(2)}%</span>
+          <div className="flex justify-between items-start">
+            <div>
+              <h2 className="text-lg font-bold text-foreground leading-none">{stock.name}</h2>
+              <div className={`flex items-baseline gap-2 mt-1 ${isUp ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
+                <span className="text-2xl font-mono font-bold tracking-tight">{stock.price ? formatPrice(stock.price) : '--'}</span>
+                <div className="flex items-center text-xs font-bold">
+                  <span className="opacity-70 mr-1 text-[10px] font-normal text-muted-foreground">幅:</span>
+                  <span>{stock.percent && stock.percent > 0 ? '+' : ''}{stock.percent?.toFixed(2)}%</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Detailed Indicators Grid */}
+            <div className="grid grid-cols-3 gap-x-4 gap-y-1 text-[10px] text-right">
+              <div className="flex flex-col">
+                <span className="text-muted-foreground scale-90 origin-right">昨收</span>
+                <span className="font-mono">{stock.preClose ? formatPrice(stock.preClose) : '--'}</span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-muted-foreground scale-90 origin-right">今开</span>
+                <span className={cn("font-mono", stock.open && stock.preClose ? (stock.open > stock.preClose ? 'text-red-500' : (stock.open < stock.preClose ? 'text-green-500' : '')) : '')}>
+                  {stock.open ? formatPrice(stock.open) : '--'}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-muted-foreground scale-90 origin-right">最高</span>
+                <span className={cn("font-mono", stock.high && stock.preClose ? (stock.high > stock.preClose ? 'text-red-500' : (stock.high < stock.preClose ? 'text-green-500' : '')) : '')}>
+                  {stock.high ? formatPrice(stock.high) : '--'}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-muted-foreground scale-90 origin-right">最低</span>
+                <span className={cn("font-mono", stock.low && stock.preClose ? (stock.low > stock.preClose ? 'text-red-500' : (stock.low < stock.preClose ? 'text-green-500' : '')) : '')}>
+                  {stock.low ? formatPrice(stock.low) : '--'}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-muted-foreground scale-90 origin-right">振幅</span>
+                <span className="font-mono">
+                  {stock.high && stock.low && stock.preClose
+                    ? ((stock.high - stock.low) / stock.preClose * 100).toFixed(2) + '%'
+                    : '--'}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-muted-foreground scale-90 origin-right">均价</span>
+                <span className="font-mono text-yellow-500">
+                  {intradayData.length > 0 && intradayData[intradayData.length - 1].avg
+                    ? formatPrice(intradayData[intradayData.length - 1].avg!)
+                    : '--'}
+                </span>
+              </div>
             </div>
           </div>
         </div>

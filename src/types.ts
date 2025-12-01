@@ -12,6 +12,14 @@ export interface Stock {
   open?: number;
   preClose?: number;
   amount?: number; // Turnover amount in yuan or quote asset volume
+  volume?: number; // Volume in hands (100 shares)
+  turnoverRate?: number; // 换手率
+  peDynamic?: number; // 动态市盈率
+  peStatic?: number; // 静态市盈率
+  peTTM?: number; // 市盈率TTM
+  pb?: number; // 市净率
+  marketCap?: number; // 总市值
+  volumeRatio?: number; // 量比
 }
 
 export interface Group {

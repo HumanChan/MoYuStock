@@ -4,11 +4,18 @@ import { searchStocks, getStockQuotes } from './services/eastMoneyService';
 import { searchCrypto, getCryptoQuotes } from './services/binanceService';
 import StockChart from './components/StockChart';
 import { useStorage } from './hooks/useStorage';
-import { Search, Plus, Trash2, Sun, Moon, Sparkles, Pin, GripVertical, Check, X, Settings, Bitcoin, TrendingUp } from 'lucide-react';
+import { Search, Plus, Trash2, Sun, Moon, Sparkles, GripVertical, Check, X, Settings, Bitcoin, TrendingUp, Info } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
 // Default initial stocks
@@ -78,6 +85,7 @@ const App: React.FC = () => {
 
   // Drag & Drop State (Stocks)
   const [draggedStockIdx, setDraggedStockIdx] = useState<number | null>(null);
+  const [selectedInfoStock, setSelectedInfoStock] = useState<Stock | null>(null);
 
   // Drag & Drop State (Groups)
   const [draggedGroupIdx, setDraggedGroupIdx] = useState<number | null>(null);
@@ -239,16 +247,7 @@ const App: React.FC = () => {
     setGroups(newGroups);
   };
 
-  const pinStock = (index: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (index === 0) return;
-    const newGroups = [...groups];
-    const stocks = [...newGroups[activeGroupIndex].stocks];
-    const [item] = stocks.splice(index, 1);
-    stocks.unshift(item);
-    newGroups[activeGroupIndex].stocks = stocks;
-    setGroups(newGroups);
-  };
+
 
   const initiateAddGroup = () => {
     setIsAddingGroup(true);
@@ -349,7 +348,7 @@ const App: React.FC = () => {
 
   return (
     <div className={isDark ? 'dark' : ''}>
-      <Card className={`w-[400px] mx-auto relative border-border transition-all duration-300 ease-in-out ${view === 'chart' ? 'h-[400px]' : (isCompact ? 'h-fit' : 'h-[400px]')} flex flex-col shadow-xl rounded-none`}>
+      <Card className={`w-[400px] mx-auto relative border-border transition-all duration-300 ease-in-out ${view === 'chart' ? 'h-[400px]' : (selectedInfoStock ? 'h-[500px]' : (isCompact ? 'h-fit' : 'h-[400px]'))} flex flex-col shadow-xl rounded-none`}>
 
         {view === 'chart' && selectedStock ? (
           <div className="z-10 h-full bg-background overflow-hidden">
@@ -630,15 +629,18 @@ const App: React.FC = () => {
 
                             {/* Action Buttons (Slide in) */}
                             <div className="flex items-center w-0 overflow-hidden group-hover:w-16 opacity-0 group-hover:opacity-100 transition-all duration-300 gap-1">
-                              {/* Pin Button */}
+                              {/* Info Button */}
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                onClick={(e) => pinStock(idx, e)}
-                                title="Pin to top"
-                                className="h-7 w-7 text-muted-foreground hover:text-primary"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedInfoStock(stock);
+                                }}
+                                title="详细信息"
+                                className="h-7 w-7 text-muted-foreground hover:text-primary hidden group-hover:flex"
                               >
-                                <Pin size={14} className={idx === 0 ? "fill-current" : ""} />
+                                <Info size={14} />
                               </Button>
 
                               {/* Delete Button */}
@@ -663,6 +665,98 @@ const App: React.FC = () => {
           </div>
         )}
       </Card>
+      {/* Stock Info Dialog */}
+      <Dialog open={!!selectedInfoStock} onOpenChange={(open) => !open && setSelectedInfoStock(null)}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {selectedInfoStock?.name}
+              <span className="text-sm font-normal text-muted-foreground font-mono">{selectedInfoStock?.code}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              实时行情数据仅供参考，请以交易所实际数据为准。
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedInfoStock && (
+            <div className="grid grid-cols-3 gap-4 py-4">
+              {/* Row 1 */}
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">昨收</span>
+                <span className="font-mono font-medium">{selectedInfoStock.preClose ? selectedInfoStock.preClose.toFixed(2) : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">今开</span>
+                <span className={cn("font-mono font-medium", selectedInfoStock.open && selectedInfoStock.preClose ? (selectedInfoStock.open > selectedInfoStock.preClose ? 'text-red-500' : (selectedInfoStock.open < selectedInfoStock.preClose ? 'text-green-500' : '')) : '')}>
+                  {selectedInfoStock.open ? selectedInfoStock.open.toFixed(2) : '--'}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">振幅</span>
+                <span className="font-mono font-medium">
+                  {selectedInfoStock.high && selectedInfoStock.low && selectedInfoStock.preClose
+                    ? ((selectedInfoStock.high - selectedInfoStock.low) / selectedInfoStock.preClose * 100).toFixed(2) + '%'
+                    : '--'}
+                </span>
+              </div>
+
+              {/* Row 2 */}
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">最高</span>
+                <span className="font-mono font-medium text-red-500">{selectedInfoStock.high ? selectedInfoStock.high.toFixed(2) : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">最低</span>
+                <span className="font-mono font-medium text-green-500">{selectedInfoStock.low ? selectedInfoStock.low.toFixed(2) : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">量比</span>
+                <span className={cn("font-mono font-medium", (selectedInfoStock.volumeRatio || 0) > 1 ? 'text-red-500' : 'text-green-500')}>
+                  {selectedInfoStock.volumeRatio ? selectedInfoStock.volumeRatio.toFixed(2) : '--'}
+                </span>
+              </div>
+
+              {/* Row 3 */}
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">成交量</span>
+                <span className="font-mono font-medium">{selectedInfoStock.volume ? (selectedInfoStock.volume / 10000).toFixed(2) + '万' : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">成交额</span>
+                <span className="font-mono font-medium">{selectedInfoStock.amount ? (selectedInfoStock.amount / 100000000).toFixed(2) + '亿' : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">换手率</span>
+                <span className="font-mono font-medium">{selectedInfoStock.turnoverRate ? selectedInfoStock.turnoverRate.toFixed(2) + '%' : '--'}</span>
+              </div>
+
+              {/* Row 4 */}
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">市盈(动)</span>
+                <span className="font-mono font-medium">{selectedInfoStock.peDynamic ? selectedInfoStock.peDynamic.toFixed(2) : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">市盈(静)</span>
+                <span className="font-mono font-medium">{selectedInfoStock.peStatic ? selectedInfoStock.peStatic.toFixed(2) : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">市盈(TTM)</span>
+                <span className="font-mono font-medium">{selectedInfoStock.peTTM ? selectedInfoStock.peTTM.toFixed(2) : '--'}</span>
+              </div>
+
+              {/* Row 5 */}
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">市净率</span>
+                <span className="font-mono font-medium">{selectedInfoStock.pb ? selectedInfoStock.pb.toFixed(2) : '--'}</span>
+              </div>
+              <div className="flex flex-col gap-1 col-span-2">
+                <span className="text-xs text-muted-foreground">总市值</span>
+                <span className="font-mono font-medium">{selectedInfoStock.marketCap ? (selectedInfoStock.marketCap / 100000000).toFixed(2) + '亿' : '--'}</span>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
