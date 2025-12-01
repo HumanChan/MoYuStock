@@ -1,0 +1,606 @@
+
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { 
+  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, 
+  ComposedChart, Line, Bar 
+} from 'recharts';
+import { Stock, ChartPoint, KLinePoint, ChartType } from '../types';
+import { getIntradayChart, getKLineChart } from '../services/eastMoneyService';
+import { getCryptoChartData } from '../services/binanceService';
+import { Loader2, ArrowLeft, AlertCircle } from 'lucide-react';
+
+interface StockChartProps {
+  stock: Stock;
+  onBack: () => void;
+  isDark: boolean;
+}
+
+// Global cache to store data across component mounts.
+const dataCache = new Map<string, any>();
+
+// Helper to format volume numbers
+const formatTooltipVolume = (val: number) => {
+  if (val >= 1000000000) return (val / 1000000000).toFixed(2) + 'B';
+  if (val >= 100000000) return (val / 100000000).toFixed(2) + '亿';
+  if (val >= 1000000) return (val / 1000000).toFixed(2) + 'M';
+  if (val >= 1000) return (val / 1000).toFixed(2) + 'K';
+  return val.toFixed(0);
+};
+
+// --- Custom Tooltip Component for K-Line ---
+const CustomKLineTooltip = ({ active, payload, label, priceFormatter, showMA }: any) => {
+    if (!active || !payload || !payload.length) return null;
+    
+    // Payload[0] is the first data item. We need the full payload object from the data array.
+    const data = payload[0].payload;
+    
+    // Determine color based on Open/Close
+    const isUp = data.close >= data.open;
+    const colorClass = isUp ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400';
+    
+    return (
+        <div className="bg-md-surface dark:bg-md-dark-surface p-3 rounded-xl shadow-elevation-2 border border-md-outline/10 text-xs z-50 min-w-[140px] pointer-events-none">
+             <div className="font-bold text-md-onSurface dark:text-md-dark-onSurface mb-2 border-b border-md-outline/10 pb-1">
+                {data.date}
+             </div>
+             <div className="grid grid-cols-[36px_1fr] gap-y-1 gap-x-2 items-center">
+                <span className="text-md-outline dark:text-md-dark-outline text-[10px] uppercase">Open</span>
+                <span className={`text-right font-mono font-bold ${colorClass}`}>{priceFormatter(data.open)}</span>
+                
+                <span className="text-md-outline dark:text-md-dark-outline text-[10px] uppercase">High</span>
+                <span className={`text-right font-mono font-bold ${colorClass}`}>{priceFormatter(data.high)}</span>
+                
+                <span className="text-md-outline dark:text-md-dark-outline text-[10px] uppercase">Low</span>
+                <span className={`text-right font-mono font-bold ${colorClass}`}>{priceFormatter(data.low)}</span>
+                
+                <span className="text-md-outline dark:text-md-dark-outline text-[10px] uppercase">Close</span>
+                <span className={`text-right font-mono font-bold ${colorClass}`}>{priceFormatter(data.close)}</span>
+                
+                <span className="text-md-outline dark:text-md-dark-outline text-[10px] uppercase">Vol</span>
+                <span className="text-right font-mono text-md-onSurface dark:text-md-dark-onSurface opacity-80">
+                    {formatTooltipVolume(data.volume)}
+                </span>
+             </div>
+             
+             {/* Moving Averages Details Toggle Area */}
+             <div className="mt-2 pt-2 border-t border-md-outline/10">
+                {showMA ? (
+                    <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
+                        {data.ma5 && <span className="text-yellow-500 whitespace-nowrap">MA5: {priceFormatter(data.ma5)}</span>}
+                        {data.ma10 && <span className="text-blue-500 whitespace-nowrap">MA10: {priceFormatter(data.ma10)}</span>}
+                        {data.ma20 && <span className="text-purple-500 whitespace-nowrap">MA20: {priceFormatter(data.ma20)}</span>}
+                        {data.ma30 && <span className="text-green-500 whitespace-nowrap">MA30: {priceFormatter(data.ma30)}</span>}
+                        {data.ma60 && <span className="text-slate-400 whitespace-nowrap">MA60: {priceFormatter(data.ma60)}</span>}
+                    </div>
+                ) : (
+                    <div className="text-[10px] text-center text-md-outline dark:text-md-dark-outline opacity-60 italic transform scale-90">
+                        Tap chart for MA details
+                    </div>
+                )}
+             </div>
+        </div>
+    );
+};
+
+// --- Custom Shape for Standard Candlestick ---
+const CandleStickShape = (props: any) => {
+  const { x, y, width, height, payload } = props;
+  
+  // Guard against missing data
+  if (!payload || 
+      payload.open === undefined || 
+      payload.close === undefined || 
+      payload.high === undefined || 
+      payload.low === undefined
+  ) return null;
+
+  const { open, close, high, low } = payload;
+  const isUp = close > open;
+  const color = isUp ? '#ef4444' : '#22c55e'; // Red : Green
+  
+  // Calculate pixel coordinates without relying on yAxis.scale
+  const range = high - low;
+  const ratio = range === 0 ? 0 : height / range;
+  
+  // Pixel(Val) = y + (High - Val) * ratio
+  const yOpen = y + (high - open) * ratio;
+  const yClose = y + (high - close) * ratio;
+  const yHigh = y; 
+  const yLow = y + height;
+  
+  // Body Geometry
+  const bodyTop = Math.min(yOpen, yClose);
+  const bodyBottom = Math.max(yOpen, yClose);
+  let bodyHeight = bodyBottom - bodyTop;
+  
+  // Ensure minimum visual height (1px) for Doji/Flat prices
+  if (bodyHeight < 1) bodyHeight = 1;
+
+  // Center X coordinate
+  const cx = x + width / 2;
+
+  return (
+    <g>
+      {/* Wick: High to Low (Centered) */}
+      <line 
+        x1={cx} 
+        y1={yHigh} 
+        x2={cx} 
+        y2={yLow} 
+        stroke={color} 
+        strokeWidth={1} 
+      />
+      
+      {/* Body: Open to Close */}
+      <rect 
+        x={x} 
+        y={bodyTop} 
+        width={width} 
+        height={bodyHeight} 
+        fill={color} 
+      />
+    </g>
+  );
+};
+
+const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
+  const [chartType, setChartType] = useState<ChartType>(ChartType.Intraday);
+  const [intradayData, setIntradayData] = useState<ChartPoint[]>([]);
+  const [kLineData, setKLineData] = useState<KLinePoint[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
+  // Toggle for MA details in Tooltip
+  const [showMA, setShowMA] = useState(false);
+  
+  // State for K-Line Zooming
+  const [zoomRange, setZoomRange] = useState<{ startIndex: number; endIndex: number } | null>(null);
+  const chartContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      const cacheKey = `${stock.secid}_${chartType}_${stock.type}`;
+      
+      // 1. Check Cache First
+      if (dataCache.has(cacheKey)) {
+        const cached = dataCache.get(cacheKey);
+        if (chartType === ChartType.Intraday) {
+          setIntradayData(cached);
+        } else {
+          setKLineData(cached);
+        }
+        setError(null);
+        return;
+      }
+
+      // 2. If not in cache, fetch
+      setLoading(true);
+      setError(null);
+      
+      if (chartType === ChartType.Intraday) setIntradayData([]);
+      else setKLineData([]);
+      
+      try {
+        if (stock.type === 'crypto') {
+            // --- Crypto Data Fetching ---
+            const data = await getCryptoChartData(stock.secid, chartType);
+            
+            if (chartType === ChartType.Intraday) {
+                const iData = data as ChartPoint[];
+                if (iData.length > 0) {
+                    dataCache.set(cacheKey, iData);
+                    setIntradayData(iData);
+                } else {
+                    setError("No data");
+                }
+            } else {
+                const kData = data as KLinePoint[];
+                if (kData.length > 0) {
+                    dataCache.set(cacheKey, kData);
+                    setKLineData(kData);
+                } else {
+                    setError("No data");
+                }
+            }
+        } else {
+            // --- Stock Data Fetching ---
+            if (chartType === ChartType.Intraday) {
+              const data = await getIntradayChart(stock.secid);
+              const validData = data.filter(d => !isNaN(d.price) && d.price > 0);
+              
+              if (validData.length > 0) {
+                dataCache.set(cacheKey, validData);
+                setIntradayData(validData);
+              } else {
+                setError("No intraday data available");
+              }
+            } else {
+              let period = 101;
+              if (chartType === ChartType.WeekK) period = 102;
+              if (chartType === ChartType.MonthK) period = 103;
+              
+              const data = await getKLineChart(stock.secid, period);
+              const validData = data.filter(d => !isNaN(d.close) && d.close > 0 && !isNaN(d.open) && d.open > 0);
+              
+              if (validData.length > 0) {
+                dataCache.set(cacheKey, validData);
+                setKLineData(validData);
+              } else {
+                console.warn(`No valid K-Line data found for period ${period}`);
+                setError("No Chart Data");
+              }
+            }
+        }
+      } catch (e) {
+        console.error("Chart fetch error:", e);
+        setError("Failed to load chart");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, [stock.secid, stock.type, chartType]);
+
+  // Real-time WebSocket for Crypto Intraday
+  useEffect(() => {
+    // Only for Crypto and Intraday view
+    if (stock.type !== 'crypto' || chartType !== ChartType.Intraday) return;
+
+    // Use lower case symbol for binance streams
+    const symbol = stock.secid.toLowerCase(); 
+    const ws = new WebSocket(`wss://data-stream.binance.vision/ws/${symbol}@kline_1m`);
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.e === 'kline') {
+          const k = msg.k;
+          const currentPrice = parseFloat(k.c);
+          
+          // Format time to HH:MM
+          const date = new Date(k.t);
+          const hours = date.getHours().toString().padStart(2, '0');
+          const minutes = date.getMinutes().toString().padStart(2, '0');
+          const timeStr = `${hours}:${minutes}`;
+
+          setIntradayData((prevData) => {
+            if (!prevData || prevData.length === 0) return prevData;
+
+            const lastPoint = prevData[prevData.length - 1];
+            let newData = [...prevData];
+
+            if (lastPoint.time === timeStr) {
+              // Update existing point (candle still forming)
+              newData[newData.length - 1] = {
+                ...lastPoint,
+                price: currentPrice,
+                // For crypto intraday, use price as avg since real avg isn't in stream
+                avg: currentPrice 
+              };
+            } else {
+              // New minute candle started
+              newData.push({
+                time: timeStr,
+                price: currentPrice,
+                avg: currentPrice
+              });
+            }
+            
+            // Update Global Cache so switching tabs preserves the live data
+            const cacheKey = `${stock.secid}_${ChartType.Intraday}_${stock.type}`;
+            dataCache.set(cacheKey, newData);
+
+            return newData;
+          });
+        }
+      } catch (e) {
+        console.error("WS Error", e);
+      }
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, [stock.secid, stock.type, chartType]);
+
+  const isUp = (stock.percent || 0) >= 0;
+  const trendColor = isUp ? '#ef4444' : '#22c55e'; 
+  const areaGradientStart = isUp ? '#ef4444' : '#22c55e';
+
+  // Theme Colors
+  const axisColor = isDark ? '#938f99' : '#74777f'; 
+  const gridColor = isDark ? '#49454f' : '#e0e2e8';
+  const tooltipBg = isDark ? '#2b2930' : '#ffffff'; 
+  const tooltipText = isDark ? '#e6e1e5' : '#1a1c1e';
+
+  // Domain Calculation
+  const getDomain = ([dataMin, dataMax]: [number, number]): [number, number] => {
+    if (!isFinite(dataMin) || !isFinite(dataMax)) return [0, 0];
+    if (dataMin === dataMax) {
+      const buffer = dataMin === 0 ? 1 : Math.abs(dataMin * 0.02);
+      return [dataMin - buffer, dataMax + buffer];
+    }
+    const padding = (dataMax - dataMin) * 0.05;
+    return [dataMin - padding, dataMax + padding];
+  };
+  
+  // Format price decimals based on asset type and value
+  const formatPrice = (val: number) => {
+      if (stock.type === 'crypto' && val < 1) return val.toFixed(4);
+      return val.toFixed(2);
+  };
+
+  const tabs = [
+    { type: ChartType.Intraday, label: '分时' },
+    { type: ChartType.DayK, label: '日K' },
+    { type: ChartType.WeekK, label: '周K' },
+    { type: ChartType.MonthK, label: '月K' },
+  ];
+
+  // Process Data for K-Line (add color and MAs)
+  const processedKLineData = useMemo(() => {
+    return kLineData.map((item, index, array) => {
+      // Helper calculate SMA (Simple Moving Average)
+      const calculateMA = (days: number) => {
+        if (index < days - 1) return null;
+        let sum = 0;
+        for (let i = 0; i < days; i++) {
+          sum += array[index - i].close;
+        }
+        const avg = sum / days;
+        // Rounding to avoid long floats (e.g. 230.492000002)
+        // Use 4 decimals for crypto, 2 for stocks generally
+        const decimals = stock.type === 'crypto' ? 4 : 2;
+        return parseFloat(avg.toFixed(decimals));
+      };
+
+      return {
+        ...item,
+        // 'wick' dataKey is used for the Bar to determine the Y-Axis range (Low to High)
+        wick: [item.low, item.high], 
+        color: item.close > item.open ? '#ef4444' : '#22c55e',
+        ma5: calculateMA(5),
+        ma10: calculateMA(10),
+        ma20: calculateMA(20),
+        ma30: calculateMA(30),
+        ma60: calculateMA(60)
+      };
+    });
+  }, [kLineData, stock.type]);
+
+  // Derived Data: Slice the K-Line data based on Zoom Range for rendering
+  const visibleKLineData = useMemo(() => {
+    if (!zoomRange || processedKLineData.length === 0) return processedKLineData;
+    return processedKLineData.slice(zoomRange.startIndex, zoomRange.endIndex + 1);
+  }, [processedKLineData, zoomRange]);
+
+  // Initialize Zoom
+  useEffect(() => {
+    if (chartType !== ChartType.Intraday && processedKLineData.length > 0) {
+      const end = processedKLineData.length - 1;
+      const start = Math.max(0, end - 60); // Default show last 60 candles
+      setZoomRange({ startIndex: start, endIndex: end });
+    } else {
+      setZoomRange(null);
+    }
+  }, [processedKLineData, chartType]);
+
+  // Handle Mouse Wheel Zoom
+  useEffect(() => {
+    const container = chartContainerRef.current;
+    if (!container || chartType === ChartType.Intraday) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+
+      setZoomRange((prev) => {
+        if (!prev) return null;
+        const total = processedKLineData.length;
+        const { startIndex, endIndex } = prev;
+        const currentRange = endIndex - startIndex;
+        
+        // Dynamic zoom speed
+        let step = Math.ceil(currentRange * 0.1);
+        if (step < 1) step = 1;
+
+        let newStart = startIndex;
+        let newEnd = endIndex;
+
+        if (e.deltaY < 0) {
+          // Zoom In
+          newStart += step;
+          newEnd -= step;
+        } else {
+          // Zoom Out
+          newStart -= step;
+          newEnd += step;
+        }
+
+        const MIN_BARS = 10;
+        if (newEnd - newStart < MIN_BARS) return prev;
+        if (newStart < 0) newStart = 0;
+        if (newEnd >= total) newEnd = total - 1;
+        if (newStart >= newEnd) return prev;
+
+        return { startIndex: newStart, endIndex: newEnd };
+      });
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => container.removeEventListener('wheel', handleWheel);
+  }, [chartType, processedKLineData]);
+
+
+  return (
+    <div className="flex flex-col h-full bg-md-surface dark:bg-md-dark-surface relative z-10 transition-colors">
+      
+      {/* Header Area */}
+      <div className="px-4 py-3 flex items-center gap-4 relative">
+         <button 
+            onClick={onBack} 
+            className="w-8 h-8 rounded-full flex items-center justify-center bg-md-surfaceContainer dark:bg-md-dark-surfaceContainer hover:bg-md-primary/10 dark:hover:bg-md-dark-primary/20 text-md-onSurface dark:text-md-dark-onSurface transition-colors"
+         >
+           <ArrowLeft size={18} strokeWidth={2.5} />
+         </button>
+         
+         <div className="flex-1">
+            <h2 className="text-lg font-bold text-md-onSurface dark:text-md-dark-onSurface leading-none">{stock.name}</h2>
+            <div className={`flex items-baseline gap-2 mt-1 ${isUp ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
+               <span className="text-xl font-mono font-bold tracking-tight">{stock.price ? formatPrice(stock.price) : '--'}</span>
+               <div className="flex items-center text-xs font-bold">
+                  <span className="opacity-70 mr-1 text-[10px] font-normal text-md-outline dark:text-md-dark-outline">幅:</span>
+                  <span>{stock.percent && stock.percent > 0 ? '+' : ''}{stock.percent?.toFixed(2)}%</span>
+               </div>
+            </div>
+         </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="px-4 mb-2">
+        <div className="flex bg-md-surfaceContainer dark:bg-md-dark-surfaceContainer p-1 rounded-full relative isolate border border-transparent dark:border-white/5">
+          {tabs.map((tab) => (
+             <button
+               key={tab.type}
+               className={`flex-1 flex items-center justify-center py-1.5 text-xs font-medium rounded-full transition-all z-10 ${
+                 chartType === tab.type 
+                   ? 'bg-md-primary dark:bg-md-dark-primary text-md-onPrimary dark:text-gray-900 shadow-sm' 
+                   : 'text-md-outline hover:text-md-onSurface dark:text-md-dark-outline dark:hover:text-md-dark-onSurface'
+               }`}
+               onClick={() => setChartType(tab.type)}
+             >
+               {tab.label}
+             </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Chart Canvas */}
+      <div 
+        className="flex-1 w-full min-h-0 relative cursor-pointer active:cursor-grabbing" 
+        ref={chartContainerRef}
+        onClick={() => setShowMA(!showMA)}
+      >
+        <div className="absolute inset-x-0 bottom-0 top-0 bg-gradient-to-t from-md-primary/5 to-transparent pointer-events-none" />
+        
+        {loading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-md-surface/50 dark:bg-md-dark-surface/50 backdrop-blur-sm z-20">
+            <Loader2 className="animate-spin text-md-primary dark:text-md-dark-primary" size={32} />
+          </div>
+        )}
+        
+        {!loading && error && (
+           <div className="absolute inset-0 flex flex-col items-center justify-center text-md-outline dark:text-md-dark-outline opacity-70">
+              <AlertCircle size={24} className="mb-2" />
+              <span className="text-sm">{error}</span>
+           </div>
+        )}
+
+        {!error && (
+          <ResponsiveContainer width="100%" height="100%">
+            {chartType === ChartType.Intraday ? (
+              <ComposedChart data={intradayData} margin={{ top: 10, right: 15, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={areaGradientStart} stopOpacity={0.2}/>
+                    <stop offset="95%" stopColor={areaGradientStart} stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <XAxis 
+                  dataKey="time" 
+                  tick={{fontSize: 10, fill: axisColor}} 
+                  axisLine={false}
+                  tickLine={false}
+                  interval="preserveStartEnd" 
+                  minTickGap={30}
+                  dy={5}
+                />
+                <YAxis 
+                   domain={getDomain} 
+                   tick={{fontSize: 10, fill: axisColor}} 
+                   axisLine={false}
+                   tickLine={false}
+                   tickCount={5}
+                   width={45} 
+                   tickFormatter={formatPrice}
+                />
+                <Tooltip 
+                  contentStyle={{ 
+                    backgroundColor: tooltipBg, 
+                    border: 'none', 
+                    borderRadius: '12px', 
+                    fontSize: '12px',
+                    color: tooltipText,
+                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
+                    padding: '8px 12px'
+                  }}
+                  itemStyle={{ color: tooltipText, fontWeight: 600 }}
+                  labelStyle={{ color: axisColor, marginBottom: '4px' }}
+                />
+                {stock.preClose && (
+                  <ReferenceLine y={stock.preClose} stroke={gridColor} strokeDasharray="3 3" />
+                )}
+                <Line 
+                   type="monotone" 
+                   dataKey="avg" 
+                   stroke="#eab308" 
+                   strokeWidth={1.5} 
+                   dot={false}
+                   activeDot={false}
+                   isAnimationActive={false}
+                />
+                <Area 
+                  type="monotone" 
+                  dataKey="price" 
+                  stroke={trendColor} 
+                  strokeWidth={2}
+                  fillOpacity={1} 
+                  fill="url(#colorPrice)" 
+                  animationDuration={500}
+                />
+              </ComposedChart>
+            ) : (
+              <ComposedChart data={visibleKLineData} margin={{ top: 10, right: 15, left: 0, bottom: 0 }}>
+                <XAxis 
+                  dataKey="date" 
+                  tick={{fontSize: 10, fill: axisColor}} 
+                  tickFormatter={(val) => val.slice(5)} 
+                  axisLine={false}
+                  tickLine={false}
+                  minTickGap={30}
+                  dy={5}
+                />
+                <YAxis 
+                  domain={getDomain}
+                  tick={{fontSize: 10, fill: axisColor}} 
+                  axisLine={false}
+                  tickLine={false}
+                  width={45}
+                  tickFormatter={formatPrice}
+                />
+                {/* Custom Tooltip with Highlight Cursor */}
+                <Tooltip 
+                  content={<CustomKLineTooltip priceFormatter={formatPrice} showMA={showMA} />}
+                  cursor={{ stroke: axisColor, strokeWidth: 1, strokeDasharray: '4 4' }}
+                />
+                
+                <Bar 
+                  dataKey="wick" 
+                  shape={<CandleStickShape />} 
+                  isAnimationActive={false}
+                />
+                {/* Moving Averages */}
+                <Line type="monotone" dataKey="ma5" stroke="#eab308" strokeWidth={1} dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="ma10" stroke="#3b82f6" strokeWidth={1} dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="ma20" stroke="#a855f7" strokeWidth={1} dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="ma30" stroke="#22c55e" strokeWidth={1} dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="ma60" stroke="#94a3b8" strokeWidth={1} dot={false} isAnimationActive={false} />
+              </ComposedChart>
+            )}
+          </ResponsiveContainer>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default StockChart;

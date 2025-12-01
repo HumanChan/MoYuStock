@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom Scrollbar for WebKit */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.3);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 163, 175, 0.5);
+}
+
+/* Hide scrollbar utility */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Mask for fading edges - Adjusted to only fade right side to prevent obscuring first item */
+.mask-linear {
+  mask-image: linear-gradient(to right, black 0%, black 85%, transparent);
+  -webkit-mask-image: linear-gradient(to right, black 0%, black 85%, transparent);
+}
+
+body {
+  width: 100%;
+  min-width: 350px;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  background-color: #141218;
+  /* Default dark bg to avoid flash */
+}
+
+/* Light mode override */
+:root:not(.dark) body {
+  background-color: #fdf8fd;
+}
