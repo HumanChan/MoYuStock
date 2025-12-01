@@ -618,6 +618,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                 {stock.preClose && (
                   <ReferenceLine y={stock.preClose} stroke={gridColor} strokeDasharray="3 3" />
                 )}
+                <ReferenceLine x="11:30" stroke={gridColor} strokeDasharray="3 3" />
                 <Area
                   type="monotone"
                   dataKey="price"
