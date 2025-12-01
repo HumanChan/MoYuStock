@@ -23,9 +23,19 @@ export const searchStocks = async (keyword: string): Promise<Stock[]> => {
     const promises = types.map(t => {
         const url = `https://searchapi.eastmoney.com/api/suggest/get?input=${encodeURIComponent(keyword)}&type=${t}`;
         return fetch(url)
-            .then(res => res.json())
+            .then(async res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const text = await res.text();
+                if (!text) return { QuotationCodeTable: { Data: [] } };
+                return JSON.parse(text);
+            })
             .then(res => res?.QuotationCodeTable?.Data || [])
             .catch(e => {
+                // Suppress warnings for empty responses or known issues
+                if (e instanceof SyntaxError && e.message.includes('JSON')) {
+                    // Empty or invalid JSON, treat as no results
+                    return [];
+                }
                 console.warn(`Search type ${t} failed`, e);
                 return [];
             });

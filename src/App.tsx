@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { Stock, Group } from './types';
 import { searchStocks, getStockQuotes } from './services/eastMoneyService';
@@ -6,6 +5,12 @@ import { searchCrypto, getCryptoQuotes } from './services/binanceService';
 import StockChart from './components/StockChart';
 import { useStorage } from './hooks/useStorage';
 import { Search, Plus, Trash2, Sun, Moon, Sparkles, Pin, GripVertical, Check, X, Settings, Bitcoin, TrendingUp } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
 
 // Default initial stocks
 const DEFAULT_STOCKS: Stock[] = [
@@ -40,16 +45,17 @@ const App: React.FC = () => {
     stocks: DEFAULT_STOCKS
   }]);
 
-  const [activeGroupId, setActiveGroupId] = useState<string>('default');
+  const [activeGroupId, setActiveGroupId, activeGroupLoaded] = useStorage<string>('active_group_id', 'default');
 
   // Ensure activeGroupId is valid after groups load
   useEffect(() => {
-    if (groupsLoaded && groups.length > 0) {
+    if (groupsLoaded && groups.length > 0 && activeGroupLoaded) {
+      // If current active group doesn't exist, fallback to first group
       if (!groups.find(g => g.id === activeGroupId)) {
         setActiveGroupId(groups[0].id);
       }
     }
-  }, [groups, groupsLoaded, activeGroupId]);
+  }, [groups, groupsLoaded, activeGroupId, activeGroupLoaded]);
 
   // Group Adding/Managing State
   const [isAddingGroup, setIsAddingGroup] = useState(false);
@@ -57,14 +63,7 @@ const App: React.FC = () => {
   const [isManagingGroups, setIsManagingGroups] = useState(false);
 
   // --- State: UI & Search ---
-  // Theme: default to true (dark) if not set.
-  // Note: useStorage returns the value directly.
-  // We need to handle the 'dark' string vs boolean if migrating, but for new ext, let's stick to boolean or string.
-  // Demo used 'dark' | 'light' string in localStorage, but boolean in state.
-  // Let's simplify to boolean for storage too, or keep compat.
-  // Demo: localStorage.setItem('theme', isDark ? 'dark' : 'light');
-  // Let's use a wrapper or just store boolean.
-  const [isDarkStored, setIsDarkStored] = useStorage<boolean>('is_dark_theme', true);
+  const [isDarkStored, setIsDarkStored] = useStorage<boolean>('is_dark_theme', false);
   const isDark = isDarkStored;
   const setIsDark = setIsDarkStored;
 
@@ -87,6 +86,21 @@ const App: React.FC = () => {
   // --- Helpers ---
   const activeGroupIndex = groups.findIndex(g => g.id === activeGroupId);
   const activeGroup = groups[activeGroupIndex] || groups[0]; // Fallback
+
+  // Auto-height logic: if in list view, not managing groups, and stocks < 4
+  const isCompact = view === 'list' && !isManagingGroups && activeGroup.stocks.length < 4;
+
+  // ... Effects ... (omitted for brevity in replacement if possible, but replace_file_content needs contiguous block)
+  // Actually, I can't easily insert `isCompact` without replacing a huge block or multiple blocks.
+  // Let's just define `isCompact` right before return or inside the render logic if possible, 
+  // OR just replace the top block for theme and the bottom block for render.
+
+  // Strategy:
+  // 1. Replace the theme line.
+  // 2. Replace the return statement to include isCompact logic and className changes.
+
+  // Let's do the theme line first.
+
 
   // --- Effects ---
   // Polling Prices (Mixed Data Sources)
@@ -287,164 +301,180 @@ const App: React.FC = () => {
 
   return (
     <div className={isDark ? 'dark' : ''}>
-      <div className={`w-[400px] mx-auto bg-md-surfaceContainer dark:bg-md-dark-surfaceContainer text-md-onSurface dark:text-md-dark-onSurface flex flex-col shadow-2xl rounded-3xl overflow-hidden relative border border-white/20 dark:border-black/20 transition-all duration-300 ease-in-out ${view === 'chart' ? 'h-[300px]' : 'h-fit max-h-[300px]'}`}>
-
-        {/* Background Ambient Glow */}
-        <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-md-primary/10 to-transparent pointer-events-none z-0" />
+      <Card className={`w-[400px] mx-auto relative border-border transition-all duration-300 ease-in-out ${view === 'chart' ? 'h-[400px]' : (isCompact ? 'h-fit' : 'h-[400px]')} flex flex-col shadow-xl rounded-none`}>
 
         {view === 'chart' && selectedStock ? (
-          <div className="z-10 h-full">
+          <div className="z-10 h-full bg-background overflow-hidden">
             <StockChart stock={selectedStock} onBack={() => setView('list')} isDark={isDark} />
           </div>
         ) : isManagingGroups ? (
           // --- Manage Groups View ---
-          <div className="z-10 flex flex-col h-full bg-md-surface dark:bg-md-dark-surface animate-in fade-in duration-200">
-            <div className="p-4 flex items-center justify-between border-b border-md-outline/10">
+          <div className="z-10 flex flex-col h-full bg-background animate-in fade-in duration-200 overflow-hidden">
+            <div className="p-4 flex items-center justify-between border-b">
               <h2 className="font-bold text-lg">Manage Groups</h2>
-              <button onClick={() => setIsManagingGroups(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-md-surfaceContainer dark:bg-md-dark-surfaceContainer">
+              <Button variant="ghost" size="icon" onClick={() => setIsManagingGroups(false)}>
                 <Check size={18} />
-              </button>
+              </Button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
-              {groups.map((group, idx) => (
-                <div
-                  key={group.id}
-                  draggable
-                  onDragStart={(e) => handleGroupDragStart(e, idx)}
-                  onDragOver={(e) => handleGroupDragOver(e, idx)}
-                  onDrop={(e) => handleGroupDrop(e, idx)}
-                  className={`flex items-center gap-3 p-3 bg-md-surfaceContainer dark:bg-md-dark-surfaceContainer rounded-xl border border-transparent hover:border-md-primary/20 ${draggedGroupIdx === idx ? 'opacity-40' : ''}`}
-                >
-                  <div className="cursor-grab text-md-outline/50 hover:text-md-outline">
-                    <GripVertical size={16} />
-                  </div>
-                  <input
-                    className="flex-1 bg-transparent border-none outline-none font-medium text-sm"
-                    value={group.name}
-                    onChange={(e) => renameGroup(group.id, e.target.value)}
-                    placeholder="Group Name"
-                  />
-                  <button
-                    onClick={() => deleteGroup(group.id)}
-                    className="w-8 h-8 flex items-center justify-center text-md-outline hover:text-red-500 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20"
+            <ScrollArea className="flex-1 p-4">
+              <div className="space-y-2">
+                {groups.map((group, idx) => (
+                  <div
+                    key={group.id}
+                    draggable
+                    onDragStart={(e) => handleGroupDragStart(e, idx)}
+                    onDragOver={(e) => handleGroupDragOver(e, idx)}
+                    onDrop={(e) => handleGroupDrop(e, idx)}
+                    className={cn(
+                      "flex items-center gap-3 p-3 bg-muted/50 rounded-xl border border-transparent hover:border-primary/20",
+                      draggedGroupIdx === idx && "opacity-40"
+                    )}
                   >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
-            <div className="p-4 bg-md-surfaceContainer/50 dark:bg-md-dark-surfaceContainer/50 text-center text-xs text-md-outline">
+                    <div className="cursor-grab text-muted-foreground/50 hover:text-muted-foreground">
+                      <GripVertical size={16} />
+                    </div>
+                    <Input
+                      className="flex-1 bg-transparent border-none shadow-none focus-visible:ring-0 font-medium text-sm h-auto p-0"
+                      value={group.name}
+                      onChange={(e) => renameGroup(group.id, e.target.value)}
+                      placeholder="Group Name"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => deleteGroup(group.id)}
+                      className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 size={16} />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+            <div className="p-4 bg-muted/20 text-center text-xs text-muted-foreground">
               Drag to reorder • Edit names directly
             </div>
           </div>
         ) : (
           // --- Main List View ---
-          <>
+          <div className="flex flex-col h-full overflow-hidden">
             {/* Header: Search & Theme */}
-            <div className="p-4 pb-2 flex gap-3 items-center z-30 relative">
+            <div className="p-4 pb-2 flex gap-3 items-center z-30 relative bg-background">
               <div className="flex-1 relative group flex gap-2">
                 {/* Search Bar Container */}
                 <div className="flex-1 relative">
-                  <div className={`absolute inset-0 bg-md-surface dark:bg-md-dark-surface rounded-full shadow-elevation-1 transition-all duration-300 ${isSearching ? 'shadow-elevation-2' : ''}`} />
-                  <div className="relative flex items-center px-3 py-2">
-                    {/* Search Type Toggle - SIMPLIFIED */}
-                    <button
+                  <div className="relative flex items-center">
+                    {/* Search Type Toggle */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
                       onClick={() => {
                         setSearchMode(prev => prev === 'stock' ? 'crypto' : 'stock');
                         setSearchQuery('');
                         setSearchResults([]);
                       }}
-                      className={`
-                         mr-2 w-7 h-7 rounded-lg flex items-center justify-center transition-all shrink-0
-                         ${searchMode === 'stock'
-                          ? 'bg-red-100/80 text-red-700 dark:bg-red-500/20 dark:text-red-300'
-                          : 'bg-orange-100/80 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300'
-                        }
-                       `}
+                      className={cn(
+                        "absolute left-1 h-7 w-7 rounded-md transition-all shrink-0 z-10",
+                        searchMode === 'stock'
+                          ? 'text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20'
+                          : 'text-orange-500 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20'
+                      )}
                       title={searchMode === 'stock' ? "Switch to Crypto" : "Switch to Stocks"}
                     >
                       {searchMode === 'stock' ? <TrendingUp size={16} strokeWidth={2.5} /> : <Bitcoin size={16} strokeWidth={2.5} />}
-                    </button>
+                    </Button>
 
-                    <input
+                    <Input
                       type="text"
                       placeholder={searchMode === 'stock' ? "Search Stocks..." : "Search Crypto..."}
-                      className="w-full bg-transparent text-sm text-md-onSurface dark:text-md-dark-onSurface focus:outline-none placeholder:text-md-outline/70"
+                      className="pl-10 pr-8 h-9 bg-muted/50 border-transparent focus-visible:bg-background focus-visible:border-input transition-all"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                     />
-                    {isSearching ? (
-                      <div className="animate-spin h-3 w-3 border-2 border-md-primary rounded-full border-t-transparent ml-2"></div>
-                    ) : (
-                      <Search className="text-md-outline dark:text-md-dark-outline" size={16} />
-                    )}
+                    <div className="absolute right-2.5 top-2.5 text-muted-foreground">
+                      {isSearching ? (
+                        <div className="animate-spin h-4 w-4 border-2 border-primary rounded-full border-t-transparent"></div>
+                      ) : (
+                        <Search size={16} />
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 {/* Search Dropdown */}
                 {searchResults.length > 0 && (
-                  <div className="absolute top-12 left-0 right-0 bg-md-surface dark:bg-md-dark-surface rounded-2xl shadow-elevation-3 overflow-hidden z-50 ring-1 ring-black/5 dark:ring-white/10 animate-in fade-in zoom-in-95 duration-200 origin-top">
-                    <div className="max-h-48 overflow-y-auto p-1">
-                      {searchResults.map(res => (
-                        <button
-                          key={res.code}
-                          className="w-full flex justify-between items-center p-3 hover:bg-md-primary/10 dark:hover:bg-md-dark-primary/20 rounded-xl transition-colors text-left group/item"
-                          onClick={() => addStock(res)}
-                        >
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-sm text-md-onSurface dark:text-md-dark-onSurface">{res.name}</span>
-                            <span className="text-xs text-md-outline dark:text-md-dark-outline font-mono flex items-center gap-1">
-                              {res.type === 'crypto' && <Bitcoin size={10} />}
-                              {res.code}
-                            </span>
-                          </div>
-                          <div className="w-8 h-8 rounded-full bg-md-primaryContainer dark:bg-md-dark-primaryContainer flex items-center justify-center text-md-onPrimaryContainer dark:text-md-dark-onPrimaryContainer opacity-0 group-hover/item:opacity-100 transition-all transform scale-75 group-hover/item:scale-100">
-                            <Plus size={16} strokeWidth={3} />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <Card className="absolute top-10 left-0 right-0 z-50 animate-in fade-in zoom-in-95 duration-200 origin-top shadow-xl border-border/50">
+                    <ScrollArea className="h-48">
+                      <div className="p-1">
+                        {searchResults.map(res => (
+                          <Button
+                            key={res.code}
+                            variant="ghost"
+                            className="w-full justify-between h-auto py-2 px-3"
+                            onClick={() => addStock(res)}
+                          >
+                            <div className="flex flex-col items-start">
+                              <span className="font-semibold text-sm">{res.name}</span>
+                              <span className="text-xs text-muted-foreground font-mono flex items-center gap-1">
+                                {res.type === 'crypto' && <Bitcoin size={10} />}
+                                {res.code}
+                              </span>
+                            </div>
+                            <Plus size={16} className="text-muted-foreground" />
+                          </Button>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </Card>
                 )}
               </div>
 
-              <button
+              <Button
+                variant="outline"
+                size="icon"
                 onClick={toggleTheme}
-                className="w-9 h-9 shrink-0 rounded-full bg-md-surface dark:bg-md-dark-surface shadow-elevation-1 hover:shadow-elevation-2 active:shadow-none active:scale-95 flex items-center justify-center text-md-onSurfaceVariant dark:text-md-dark-onSurfaceVariant transition-all"
+                className="h-9 w-9 rounded-full shrink-0"
               >
-                {isDark ? <Sun size={18} className="text-yellow-400 fill-yellow-400/20" /> : <Moon size={18} className="text-md-primary fill-md-primary/20" />}
-              </button>
+                {isDark ? <Sun size={16} className="text-yellow-400" /> : <Moon size={16} className="text-primary" />}
+              </Button>
             </div>
 
             {/* Group Tabs - Segmented Style */}
-            <div className="px-4 pb-2 z-20 relative">
-              <div className="flex items-center gap-2 bg-md-surfaceContainer dark:bg-md-dark-surfaceContainer p-1 rounded-full border border-transparent dark:border-white/5">
-                <div className="flex-1 flex overflow-x-auto no-scrollbar items-center gap-1 mask-linear">
+            <div className="px-4 pb-2 z-20 relative bg-background">
+              <div className="flex items-center gap-2 bg-muted p-1 rounded-lg">
+                {/* Use simple div with overflow for tabs to avoid ScrollArea issues in horizontal flex */}
+                <div className="flex-1 overflow-x-auto no-scrollbar flex items-center gap-1">
                   {groups.map((g, idx) => (
-                    <button
+                    <div
                       key={g.id}
                       draggable
                       onDragStart={(e) => handleGroupDragStart(e, idx)}
                       onDragOver={(e) => handleGroupDragOver(e, idx)}
                       onDrop={(e) => handleGroupDrop(e, idx)}
-                      onClick={() => setActiveGroupId(g.id)}
-                      className={`flex-none px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-all whitespace-nowrap select-none ${activeGroupId === g.id
-                        ? 'bg-md-primary dark:bg-md-dark-primary text-md-onPrimary dark:text-gray-900 shadow-sm'
-                        : 'text-md-outline hover:text-md-onSurface dark:text-md-dark-outline dark:hover:text-md-dark-onSurface hover:bg-md-onSurface/5'
-                        } ${draggedGroupIdx === idx ? 'opacity-40' : ''}`}
+                      className={cn(draggedGroupIdx === idx && "opacity-40")}
                     >
-                      {g.name}
-                    </button>
+                      <Button
+                        variant={activeGroupId === g.id ? "secondary" : "ghost"}
+                        size="sm"
+                        onClick={() => setActiveGroupId(g.id)}
+                        className={cn(
+                          "h-7 px-3 text-xs font-medium rounded-md whitespace-nowrap",
+                          activeGroupId === g.id && "bg-background shadow-sm text-foreground hover:bg-background"
+                        )}
+                      >
+                        {g.name}
+                      </Button>
+                    </div>
                   ))}
                 </div>
 
                 {/* Tools Area in Tabs */}
-                <div className="flex items-center pl-1 border-l border-md-outline/10 gap-1 shrink-0">
+                <div className="flex items-center pl-1 border-l gap-1 shrink-0">
                   {isAddingGroup ? (
                     <div className="flex items-center gap-1 animate-in fade-in duration-200">
-                      <input
+                      <Input
                         autoFocus
-                        className="w-16 text-xs bg-transparent outline-none text-md-onSurface dark:text-md-dark-onSurface border-b border-md-primary"
+                        className="w-20 h-7 text-xs px-1"
                         placeholder="Name"
                         value={newGroupName}
                         onChange={e => setNewGroupName(e.target.value)}
@@ -453,25 +483,29 @@ const App: React.FC = () => {
                           if (e.key === 'Escape') cancelAddGroup();
                         }}
                       />
-                      <button onClick={confirmAddGroup} className="text-green-600 hover:bg-green-100 rounded-full p-0.5"><Check size={12} /></button>
-                      <button onClick={cancelAddGroup} className="text-red-600 hover:bg-red-100 rounded-full p-0.5"><X size={12} /></button>
+                      <Button variant="ghost" size="icon" onClick={confirmAddGroup} className="h-7 w-7 text-green-600 hover:text-green-700 hover:bg-green-100"><Check size={12} /></Button>
+                      <Button variant="ghost" size="icon" onClick={cancelAddGroup} className="h-7 w-7 text-red-600 hover:text-red-700 hover:bg-red-100"><X size={12} /></Button>
                     </div>
                   ) : (
                     <>
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={initiateAddGroup}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-md-outline hover:text-md-primary hover:bg-md-primary/10 transition-colors"
+                        className="h-7 w-7"
                         title="Add Group"
                       >
                         <Plus size={14} />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={() => setIsManagingGroups(true)}
-                        className="w-6 h-6 flex items-center justify-center text-md-outline hover:text-md-primary hover:bg-md-primary/10 transition-colors"
+                        className="h-7 w-7"
                         title="Manage Groups"
                       >
                         <Settings size={14} />
-                      </button>
+                      </Button>
                     </>
                   )}
                 </div>
@@ -479,98 +513,107 @@ const App: React.FC = () => {
             </div>
 
             {/* Stock List */}
-            <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-2.5 z-0 scrollbar-thin">
-              {!activeGroup || activeGroup.stocks.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-40 text-md-outline dark:text-md-dark-outline/50 gap-3">
-                  <div className="w-16 h-16 rounded-3xl bg-md-primaryContainer/30 dark:bg-md-dark-primaryContainer/30 flex items-center justify-center">
-                    <Sparkles size={32} className="opacity-70 text-md-primary dark:text-md-dark-primary" />
+            <ScrollArea className={cn("px-4 pb-4", isCompact ? "h-auto" : "flex-1")}>
+              <div className="space-y-2.5">
+                {!activeGroup || activeGroup.stocks.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-40 text-muted-foreground gap-3">
+                    <div className="w-16 h-16 rounded-3xl bg-muted/50 flex items-center justify-center">
+                      <Sparkles size={32} className="opacity-70" />
+                    </div>
+                    <p className="text-sm font-medium">Add stocks to this group</p>
                   </div>
-                  <p className="text-sm font-medium">Add stocks to this group</p>
-                </div>
-              ) : (
-                activeGroup.stocks.map((stock, idx) => {
-                  const isUp = (stock.percent || 0) >= 0;
-                  const isZero = stock.percent === 0;
-                  const accentColor = isZero
-                    ? 'text-md-outline'
-                    : (isUp ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400');
+                ) : (
+                  activeGroup.stocks.map((stock, idx) => {
+                    const isUp = (stock.percent || 0) >= 0;
+                    const isZero = stock.percent === 0;
+                    const accentColor = isZero
+                      ? 'text-muted-foreground'
+                      : (isUp ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400');
 
-                  return (
-                    <div
-                      key={stock.code}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, idx)}
-                      onDragOver={(e) => handleDragOver(e, idx)}
-                      onDrop={(e) => handleDrop(e, idx)}
-                      onClick={() => openChart(stock)}
-                      className={`group relative bg-md-surface dark:bg-md-dark-surface rounded-2xl p-3 shadow-elevation-1 hover:shadow-elevation-2 transition-all cursor-pointer overflow-hidden border border-transparent hover:border-md-primary/10 dark:hover:border-md-dark-primary/10 ${draggedStockIdx === idx ? 'opacity-40' : ''}`}
-                    >
-                      <div className="absolute inset-0 bg-gradient-to-tr from-white/0 via-white/40 to-white/0 dark:from-white/0 dark:via-white/5 dark:to-white/0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" style={{ backgroundSize: '200% 100%' }} />
+                    return (
+                      <Card
+                        key={stock.code}
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, idx)}
+                        onDragOver={(e) => handleDragOver(e, idx)}
+                        onDrop={(e) => handleDrop(e, idx)}
+                        onClick={() => openChart(stock)}
+                        className={cn(
+                          "group relative overflow-hidden transition-all cursor-pointer hover:border-primary/50",
+                          draggedStockIdx === idx && "opacity-40"
+                        )}
+                      >
+                        <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" style={{ backgroundSize: '200% 100%' }} />
 
-                      <div className="flex items-center justify-between relative z-10">
-                        <div className="flex items-center gap-3">
-                          {/* Drag Handle */}
-                          <div className="cursor-grab active:cursor-grabbing text-md-outline/30 hover:text-md-outline p-1 -ml-1">
-                            <GripVertical size={14} />
-                          </div>
-
-                          <div>
-                            <div className="font-bold text-base text-md-onSurface dark:text-md-dark-onSurface flex items-center gap-1">
-                              {stock.name}
-                              {stock.type === 'crypto' && <span className="bg-orange-500/10 text-orange-500 text-[9px] px-1 rounded">C</span>}
+                        <div className="p-3 flex items-center justify-between relative z-10">
+                          <div className="flex items-center gap-3">
+                            {/* Drag Handle */}
+                            <div className="cursor-grab active:cursor-grabbing text-muted-foreground/30 hover:text-muted-foreground p-1 -ml-1">
+                              <GripVertical size={14} />
                             </div>
-                            <div className="flex items-center gap-2">
-                              <div className="text-xs text-md-outline dark:text-md-dark-outline font-mono tracking-tight">{stock.code}</div>
-                              <div className="text-[10px] text-md-outline/70 dark:text-md-dark-outline/70 font-medium">
-                                成交 {formatAmount(stock.amount, stock.type)}
+
+                            <div>
+                              <div className="font-bold text-base flex items-center gap-1">
+                                {stock.name}
+                                {stock.type === 'crypto' && <span className="bg-orange-500/10 text-orange-500 text-[9px] px-1 rounded">C</span>}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="text-xs text-muted-foreground font-mono tracking-tight">{stock.code}</div>
+                                <div className="text-[10px] text-muted-foreground/70 font-medium">
+                                  成交 {formatAmount(stock.amount, stock.type)}
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-4">
-                          <div className="text-right">
-                            <div className={`text-base font-bold font-mono tracking-tight ${accentColor}`}>
-                              {stock.price ? stock.price.toFixed(stock.type === 'crypto' && stock.price < 1 ? 4 : 2) : '--'}
+                          <div className="flex items-center gap-4">
+                            <div className="text-right">
+                              <div className={`text-base font-bold font-mono tracking-tight ${accentColor}`}>
+                                {stock.price ? stock.price.toFixed(stock.type === 'crypto' && stock.price < 1 ? 4 : 2) : '--'}
+                              </div>
+                              <div className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-block ${isZero
+                                ? 'bg-muted text-muted-foreground'
+                                : (isUp ? 'bg-red-50 text-red-600 dark:bg-red-500/20 dark:text-red-300' : 'bg-green-50 text-green-700 dark:bg-green-500/20 dark:text-green-300')
+                                }`}>
+                                {stock.percent ? (isUp ? '+' : '') + stock.percent.toFixed(2) + '%' : '--'}
+                              </div>
                             </div>
-                            <div className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-block ${isZero
-                              ? 'bg-md-surfaceContainer dark:bg-md-dark-surfaceContainer text-md-outline'
-                              : (isUp ? 'bg-red-50 text-red-600 dark:bg-red-500/20 dark:text-red-300' : 'bg-green-50 text-green-700 dark:bg-green-500/20 dark:text-green-300')
-                              }`}>
-                              {stock.percent ? (isUp ? '+' : '') + stock.percent.toFixed(2) + '%' : '--'}
+
+                            {/* Action Buttons (Slide in) */}
+                            <div className="flex items-center w-0 overflow-hidden group-hover:w-16 opacity-0 group-hover:opacity-100 transition-all duration-300 gap-1">
+                              {/* Pin Button */}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={(e) => pinStock(idx, e)}
+                                title="Pin to top"
+                                className="h-7 w-7 text-muted-foreground hover:text-primary"
+                              >
+                                <Pin size={14} className={idx === 0 ? "fill-current" : ""} />
+                              </Button>
+
+                              {/* Delete Button */}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={(e) => removeStock(stock.code, e)}
+                                title="Delete"
+                                className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                              >
+                                <Trash2 size={14} />
+                              </Button>
                             </div>
                           </div>
-
-                          {/* Action Buttons (Slide in) */}
-                          <div className="flex items-center w-0 overflow-hidden group-hover:w-16 opacity-0 group-hover:opacity-100 transition-all duration-300 gap-1">
-                            {/* Pin Button */}
-                            <button
-                              onClick={(e) => pinStock(idx, e)}
-                              title="Pin to top"
-                              className="w-7 h-7 rounded-full flex items-center justify-center text-md-outline/50 hover:text-md-primary hover:bg-md-primaryContainer/50 transition-colors"
-                            >
-                              <Pin size={14} className={idx === 0 ? "fill-current" : ""} />
-                            </button>
-
-                            {/* Delete Button */}
-                            <button
-                              onClick={(e) => removeStock(stock.code, e)}
-                              title="Delete"
-                              className="w-7 h-7 rounded-full flex items-center justify-center text-md-outline/50 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
                         </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </>
+                      </Card>
+                    );
+                  })
+                )}
+              </div>
+            </ScrollArea>
+          </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 };

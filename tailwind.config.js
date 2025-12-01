@@ -1,13 +1,57 @@
 /** @type {import('tailwindcss').Config} */
-export default {
+module.exports = {
+    darkMode: ["class"],
     content: [
-        "./index.html",
-        "./src/**/*.{js,ts,jsx,tsx}",
+        './pages/**/*.{ts,tsx}',
+        './components/**/*.{ts,tsx}',
+        './app/**/*.{ts,tsx}',
+        './src/**/*.{ts,tsx}',
     ],
-    darkMode: 'class',
+    prefix: "",
     theme: {
+        container: {
+            center: true,
+            padding: "2rem",
+            screens: {
+                "2xl": "1400px",
+            },
+        },
         extend: {
             colors: {
+                border: "hsl(var(--border))",
+                input: "hsl(var(--input))",
+                ring: "hsl(var(--ring))",
+                background: "hsl(var(--background))",
+                foreground: "hsl(var(--foreground))",
+                primary: {
+                    DEFAULT: "hsl(var(--primary))",
+                    foreground: "hsl(var(--primary-foreground))",
+                },
+                secondary: {
+                    DEFAULT: "hsl(var(--secondary))",
+                    foreground: "hsl(var(--secondary-foreground))",
+                },
+                destructive: {
+                    DEFAULT: "hsl(var(--destructive))",
+                    foreground: "hsl(var(--destructive-foreground))",
+                },
+                muted: {
+                    DEFAULT: "hsl(var(--muted))",
+                    foreground: "hsl(var(--muted-foreground))",
+                },
+                accent: {
+                    DEFAULT: "hsl(var(--accent))",
+                    foreground: "hsl(var(--accent-foreground))",
+                },
+                popover: {
+                    DEFAULT: "hsl(var(--popover))",
+                    foreground: "hsl(var(--popover-foreground))",
+                },
+                card: {
+                    DEFAULT: "hsl(var(--card))",
+                    foreground: "hsl(var(--card-foreground))",
+                },
+                // Keep existing colors for backward compatibility during refactor
                 md: {
                     primary: '#d0bcff',
                     onPrimary: '#381e72',
@@ -17,23 +61,6 @@ export default {
                     onSurface: '#e6e1e5',
                     surfaceContainer: '#211f26',
                     outline: '#938f99',
-
-                    // Light Mode Overrides (Default is Dark in this design system, but we map 'md' to light/dark via CSS vars or just custom classes)
-                    // Actually the demo used hardcoded classes like `bg-md-surface dark:bg-md-dark-surface`.
-                    // Let's replicate the demo's system.
-
-                    // Light
-                    'surface': '#fdf8fd',
-                    'surfaceContainer': '#f3edf3',
-                    'onSurface': '#1c1b1f',
-                    'outline': '#79747e',
-                    'primary': '#6750a4',
-                    'onPrimary': '#ffffff',
-                    'primaryContainer': '#eaddff',
-                    'onPrimaryContainer': '#21005d',
-                    'onSurfaceVariant': '#49454f',
-
-                    // Dark
                     'dark-surface': '#141218',
                     'dark-surfaceContainer': '#211f26',
                     'dark-onSurface': '#e6e1e5',
@@ -45,12 +72,26 @@ export default {
                     'dark-onSurfaceVariant': '#cac4d0',
                 }
             },
-            boxShadow: {
-                'elevation-1': '0 1px 2px rgba(0,0,0,0.3), 0 1px 3px 1px rgba(0,0,0,0.15)',
-                'elevation-2': '0 1px 2px rgba(0,0,0,0.3), 0 2px 6px 2px rgba(0,0,0,0.15)',
-                'elevation-3': '0 4px 8px 3px rgba(0,0,0,0.15), 0 1px 3px rgba(0,0,0,0.3)',
-            }
+            borderRadius: {
+                lg: "var(--radius)",
+                md: "calc(var(--radius) - 2px)",
+                sm: "calc(var(--radius) - 4px)",
+            },
+            keyframes: {
+                "accordion-down": {
+                    from: { height: "0" },
+                    to: { height: "var(--radix-accordion-content-height)" },
+                },
+                "accordion-up": {
+                    from: { height: "var(--radix-accordion-content-height)" },
+                    to: { height: "0" },
+                },
+            },
+            animation: {
+                "accordion-down": "accordion-down 0.2s ease-out",
+                "accordion-up": "accordion-up 0.2s ease-out",
+            },
         },
     },
-    plugins: [],
+    plugins: [require("tailwindcss-animate")],
 }
