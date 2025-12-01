@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Stock, Group } from './types';
 import { searchStocks, getStockQuotes, getMarketFromSecid } from './services/eastMoneyService';
 import { searchCrypto, getCryptoQuotes } from './services/binanceService';
+import { fetchYahooStocks, isYahooStock, searchYahooStocks } from './services/yahooService';
 import StockChart from './components/StockChart';
 import { useStorage } from './hooks/useStorage';
 import { Search, Plus, Trash2, Sun, Moon, Sparkles, GripVertical, Check, X, Settings, Bitcoin, TrendingUp, Info } from 'lucide-react';
@@ -109,9 +110,31 @@ const App: React.FC = () => {
     switch (market) {
       case 'HK': return 'HK$';
       case 'US': return '$';
+      case 'KR': return '₩';
+      case 'TW': return 'NT$';
+      case 'JP': return '¥';
       case 'CN': default: return '¥';
     }
   };
+
+  const getMarketDisplayName = (stock: Stock) => {
+    if (stock.type === 'crypto') return 'Crypto';
+    const market = stock.market || getMarketFromSecid(stock.secid);
+    switch (market) {
+      case 'HK': return '港股';
+      case 'US': return '美股';
+      case 'KR': return '韩股';
+      case 'TW': return '台股';
+      case 'JP': return '日股';
+      case 'CN':
+        if (stock.code.startsWith('6')) return '沪市';
+        if (stock.code.startsWith('0') || stock.code.startsWith('3')) return '深市';
+        return 'A股';
+      default: return '其他';
+    }
+  };
+
+
 
   // Flash Effect State
   const [flashSet, setFlashSet] = useState<Set<string>>(new Set());
@@ -155,10 +178,17 @@ const App: React.FC = () => {
         return;
       }
 
+      // 1. Yahoo Stocks
+      const yahooSymbols = currentGroup.stocks
+        .filter(s => s.type !== 'crypto' && isYahooStock(s.code))
+        .map(s => s.code);
+
+      // 2. EastMoney Stocks (Non-Crypto, Non-Yahoo)
       const emSecids = currentGroup.stocks
-        .filter(s => s.type !== 'crypto')
+        .filter(s => s.type !== 'crypto' && !isYahooStock(s.code))
         .map(s => s.secid);
 
+      // 3. Crypto
       const cryptoSymbols = currentGroup.stocks
         .filter(s => s.type === 'crypto')
         .map(s => s.secid);
@@ -167,6 +197,7 @@ const App: React.FC = () => {
 
       if (emSecids.length > 0) promises.push(getStockQuotes(emSecids));
       if (cryptoSymbols.length > 0) promises.push(getCryptoQuotes(cryptoSymbols));
+      if (yahooSymbols.length > 0) promises.push(fetchYahooStocks(yahooSymbols));
 
       if (promises.length > 0) {
         try {
@@ -205,10 +236,6 @@ const App: React.FC = () => {
       }
 
       // Adaptive Interval
-      // Trading time: 1s, Off-time: 5s (User requested 1s for everything, but let's keep adaptive for stocks if market closed? 
-      // User said "Directly apply 1s interval HTTP polling for everything". 
-      // So I should probably enforce 1s always or at least during trading/crypto which is 24/7.
-      // Since crypto is 24/7, and user wants 1s, let's just use 1s.)
       const interval = 1000;
       if (isMounted) {
         timeoutId = setTimeout(fetchPrices, interval);
@@ -235,7 +262,18 @@ const App: React.FC = () => {
     searchTimeout.current = setTimeout(async () => {
       let results: Stock[] = [];
       if (searchMode === 'stock') {
-        results = await searchStocks(searchQuery);
+        try {
+          const [emResults, yahooResults] = await Promise.all([
+            searchStocks(searchQuery),
+            searchYahooStocks(searchQuery)
+          ]);
+          // Merge results, prioritizing EastMoney for now as it's the primary source for CN stocks
+          // Deduplication logic could be added here if needed
+          results = [...emResults, ...yahooResults];
+        } catch (e) {
+          console.error("Search failed", e);
+          results = [];
+        }
       } else {
         results = await searchCrypto(searchQuery);
       }
@@ -621,6 +659,7 @@ const App: React.FC = () => {
                               <div className="font-bold text-base flex items-center gap-1">
                                 {stock.name}
                                 {stock.type === 'crypto' && <span className="bg-orange-500/10 text-orange-500 text-[9px] px-1 rounded">C</span>}
+                                <span className="bg-muted text-muted-foreground text-[9px] px-1 rounded">{getMarketDisplayName(stock)}</span>
                               </div>
                               <div className="flex items-center gap-2">
                                 <div className="text-xs text-muted-foreground font-mono tracking-tight">{stock.code}</div>

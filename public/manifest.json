@@ -9,8 +9,14 @@
     ],
     "host_permissions": [
         "*://*.eastmoney.com/*",
-        "*://*.binance.vision/*"
+        "*://*.binance.vision/*",
+        "*://*.yahoo.com/*",
+        "*://query1.finance.yahoo.com/*"
     ],
+    "background": {
+        "service_worker": "src/background.ts",
+        "type": "module"
+    },
     "side_panel": {
         "default_path": "index.html"
     },
