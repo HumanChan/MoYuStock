@@ -29,6 +29,41 @@ const formatTooltipVolume = (val: number) => {
   return val.toFixed(0);
 };
 
+// --- Helper: Generate Trading Time Points ---
+const generateTradingTimePoints = (market: string) => {
+  const points: string[] = [];
+  const addRange = (start: string, end: string) => {
+    let [h, m] = start.split(':').map(Number);
+    const [endH, endM] = end.split(':').map(Number);
+
+    while (h < endH || (h === endH && m <= endM)) {
+      points.push(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
+      m++;
+      if (m === 60) {
+        m = 0;
+        h++;
+      }
+    }
+  };
+
+  if (market === 'CN') {
+    // 9:30 - 11:30, 13:00 - 15:00
+    addRange('09:30', '11:30');
+    addRange('13:00', '15:00');
+  } else if (market === 'HK') {
+    // 9:30 - 12:00, 13:00 - 16:00
+    addRange('09:30', '12:00');
+    addRange('13:00', '16:00');
+  } else if (market === 'US') {
+    // 9:30 - 16:00
+    addRange('09:30', '16:00');
+  } else {
+    // Default fallback
+    addRange('09:30', '15:00');
+  }
+  return points;
+};
+
 // --- Custom Tooltip Component for Intraday ---
 const CustomIntradayTooltip = ({ active, payload, priceFormatter }: any) => {
   if (!active || !payload || !payload.length || !payload[0]) return null;
@@ -310,6 +345,32 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
     };
   }, [stock.secid, stock.type, chartType]);
 
+  // --- Process Intraday Data for Full Day Display ---
+  const fullDayIntradayData = useMemo(() => {
+    if (chartType !== ChartType.Intraday || stock.type === 'crypto') return intradayData;
+    if (intradayData.length === 0) return [];
+
+    const market = stock.market || (stock.secid ? getMarketFromSecid(stock.secid) : 'CN');
+    const timePoints = generateTradingTimePoints(market);
+
+    // Create a map for quick lookup
+    const dataMap = new Map(intradayData.map(d => [d.time, d]));
+
+    // Fill data
+    let lastValidData: ChartPoint | null = null;
+
+    return timePoints.map(time => {
+      if (dataMap.has(time)) {
+        lastValidData = dataMap.get(time)!;
+        return lastValidData;
+      }
+      // If no data for this time, return a placeholder with null price to break line
+      // OR return empty object. Recharts handles nulls by breaking the line or skipping.
+      // We want the X-axis to exist, but no line.
+      return { time, price: null as any, avg: null as any, volume: 0 };
+    });
+  }, [intradayData, chartType, stock.type, stock.market, stock.secid]);
+
   const isUp = (stock.percent || 0) >= 0;
   const trendColor = isUp ? '#ef4444' : '#22c55e';
   const areaGradientStart = isUp ? '#ef4444' : '#22c55e';
@@ -337,6 +398,12 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
     if (typeof val !== 'number' || isNaN(val)) return '';
     if (stock.type === 'crypto' && val < 1) return val.toFixed(4);
     return val.toFixed(2);
+  };
+
+  const formatPercentAxis = (val: number) => {
+    if (!stock.preClose) return '';
+    const percent = ((val - stock.preClose) / stock.preClose) * 100;
+    return (percent > 0 ? '+' : '') + percent.toFixed(2) + '%';
   };
 
   const getCurrencySymbol = () => {
@@ -522,7 +589,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
               <div className="flex flex-col">
                 <span className="text-muted-foreground scale-90 origin-right">均价</span>
                 <span className="font-mono text-yellow-500">
-                  {intradayData.length > 0 && intradayData[intradayData.length - 1].avg
+                  {intradayData.length > 0 && intradayData[intradayData.length - 1]?.avg
                     ? formatDisplayPrice(intradayData[intradayData.length - 1].avg!)
                     : '--'}
                 </span>
@@ -576,7 +643,7 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
         {!error && (
           <ResponsiveContainer width="100%" height="100%">
             {chartType === ChartType.Intraday ? (
-              <ComposedChart data={intradayData} margin={{ top: 10, right: 15, left: 0, bottom: 0 }}>
+              <ComposedChart data={fullDayIntradayData} margin={{ top: 10, right: 0, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor={areaGradientStart} stopOpacity={0.2} />
@@ -600,6 +667,17 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                   tickCount={5}
                   width={45}
                   tickFormatter={formatAxisPrice}
+                />
+                <YAxis
+                  yAxisId="right"
+                  orientation="right"
+                  domain={getDomain}
+                  tick={{ fontSize: 10, fill: axisColor }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickCount={5}
+                  width={45}
+                  tickFormatter={formatPercentAxis}
                 />
                 <Tooltip
                   content={<CustomIntradayTooltip priceFormatter={formatDisplayPrice} />}
@@ -627,12 +705,22 @@ const StockChart: React.FC<StockChartProps> = ({ stock, onBack, isDark }) => {
                   fillOpacity={1}
                   fill="url(#colorPrice)"
                   animationDuration={500}
+                  connectNulls={false}
                 />
                 <Line
                   type="monotone"
                   dataKey="avg"
                   stroke="#eab308"
                   strokeWidth={1.5}
+                  dot={false}
+                  activeDot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  yAxisId="right"
+                  type="monotone"
+                  dataKey="price"
+                  stroke="none"
                   dot={false}
                   activeDot={false}
                   isAnimationActive={false}
