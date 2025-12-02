@@ -6,6 +6,7 @@ import { fetchYahooStocks, isYahooStock, searchYahooStocks } from './services/ya
 import StockChart from './components/StockChart';
 import ImportExportButtons from './components/ImportExportButtons';
 import { useStorage } from './hooks/useStorage';
+import { usePageVisibility } from './hooks/usePageVisibility';
 import { Search, Plus, Trash2, Sun, Moon, Sparkles, GripVertical, Check, X, Settings, Bitcoin, TrendingUp, Info } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -74,6 +75,8 @@ const App: React.FC = () => {
   const [isDarkStored, setIsDarkStored] = useStorage<boolean>('is_dark_theme', false);
   const isDark = isDarkStored;
   const setIsDark = setIsDarkStored;
+
+  const isVisible = usePageVisibility();
 
   const [view, setView] = useState<'list' | 'chart'>('list');
   const [selectedStock, setSelectedStock] = useState<Stock | null>(null);
@@ -173,6 +176,8 @@ const App: React.FC = () => {
     let timeoutId: NodeJS.Timeout;
 
     const fetchPrices = async () => {
+      if (!isVisible) return;
+
       const currentGroup = activeGroupRef.current;
       if (!currentGroup || currentGroup.stocks.length === 0 || isManagingGroups) {
         timeoutId = setTimeout(fetchPrices, 1000);
@@ -300,7 +305,7 @@ const App: React.FC = () => {
       isMounted = false;
       clearTimeout(timeoutId);
     };
-  }, [activeGroupId, isManagingGroups]);
+  }, [activeGroupId, isManagingGroups, isVisible]);
 
   // Search Logic
   useEffect(() => {
