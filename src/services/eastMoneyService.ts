@@ -20,44 +20,21 @@ export const getMarketFromSecid = (secid: string): 'CN' | 'HK' | 'US' | 'Other' 
 export const searchStocks = async (keyword: string): Promise<Stock[]> => {
     if (!keyword) return [];
 
-    // EastMoney Suggest API requires 'type'. 
-    // We fetch multiple types in parallel to support Global Markets:
-    // 14: A-Share
-    // 31: HK Stock
-    // 41: US Stock
-    const types = [14, 31, 41];
-
-    const promises = types.map(t => {
-        const url = `https://searchapi.eastmoney.com/api/suggest/get?input=${encodeURIComponent(keyword)}&type=${t}`;
-        return fetch(url)
-            .then(async res => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const text = await res.text();
-                if (!text) return { QuotationCodeTable: { Data: [] }, Type: t };
-                const json = JSON.parse(text);
-                return { ...json, Type: t };
-            })
-            .then(res => {
-                const data = res?.QuotationCodeTable?.Data || [];
-                return data.map((item: any) => ({ ...item, _searchType: res.Type }));
-            })
-            .catch(e => {
-                // Suppress warnings for empty responses or known issues
-                if (e instanceof SyntaxError && e.message.includes('JSON')) {
-                    // Empty or invalid JSON, treat as no results
-                    return [];
-                }
-                console.warn(`Search type ${t} failed`, e);
-                return [];
-            });
-    });
+    // Use type=14 (A-share/Comprehensive) with higher count to get cross-listed stocks (HK/US)
+    // type=31/41 often return empty for name searches.
+    const url = `https://searchapi.eastmoney.com/api/suggest/get?input=${encodeURIComponent(keyword)}&type=14&count=30`;
 
     try {
-        const results = await Promise.all(promises);
-        const allData = results.flat();
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (!text) return [];
+
+        const json = JSON.parse(text);
+        const data = json?.QuotationCodeTable?.Data || [];
 
         // Map and Deduplicate
-        const mapped = allData.map((item: any) => {
+        const mapped = data.map((item: any) => {
             // Determine secid fallback (1 for SH, 0 for SZ/BJ usually)
             let secidType = '0';
             if (item.Code.startsWith('6') || item.Code.startsWith('9')) secidType = '1'; // SH
@@ -73,12 +50,8 @@ export const searchStocks = async (keyword: string): Promise<Stock[]> => {
                 market = 'US';
             } else if (secidPrefix === '116') {
                 market = 'HK';
-            } else if (item._searchType === 14) {
+            } else if (['0', '1'].includes(secidPrefix)) {
                 market = 'CN';
-            } else if (item._searchType === 31) {
-                market = 'HK';
-            } else if (item._searchType === 41) {
-                market = 'US';
             }
 
             return {
