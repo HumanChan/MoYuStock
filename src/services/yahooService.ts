@@ -104,5 +104,6 @@ export const searchYahooStocks = async (query: string): Promise<Stock[]> => {
 
 export const isYahooStock = (code: string): boolean => {
     // Check for Yahoo style suffixes: .KS (Korea), .TW (Taiwan), .T (Japan), etc.
-    return /\.(KS|TW|T|HK)$/.test(code) || /^[A-Z]+$/.test(code); // Simple heuristic, might need refinement
+    // We now want US stocks (pure alpha) to be handled by EastMoney, so we remove the /^[A-Z]+$/ check.
+    return /\.(KS|TW|T|HK)$/.test(code);
 };

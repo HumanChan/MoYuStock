@@ -4,6 +4,7 @@ import { searchStocks, getStockQuotes, getMarketFromSecid } from './services/eas
 import { searchCrypto, getCryptoQuotes } from './services/binanceService';
 import { fetchYahooStocks, isYahooStock, searchYahooStocks } from './services/yahooService';
 import StockChart from './components/StockChart';
+import ImportExportButtons from './components/ImportExportButtons';
 import { useStorage } from './hooks/useStorage';
 import { Search, Plus, Trash2, Sun, Moon, Sparkles, GripVertical, Check, X, Settings, Bitcoin, TrendingUp, Info } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -178,12 +179,63 @@ const App: React.FC = () => {
         return;
       }
 
-      // 1. Yahoo Stocks
+      // --- Migration Logic for US Stocks ---
+      // Check for stocks that look like US stocks (pure alpha) but have legacy secid (same as code)
+      // We want to migrate them to EastMoney format (e.g. "AAPL" -> "105.AAPL")
+      const stocksToMigrate = currentGroup.stocks.filter(s =>
+        /^[A-Z]+$/.test(s.code) && s.secid === s.code && s.type !== 'crypto'
+      );
+
+      if (stocksToMigrate.length > 0) {
+        console.log("Migrating US stocks:", stocksToMigrate.map(s => s.code));
+        // Perform migration one by one to avoid flooding search API
+        const migratedStocks = [...currentGroup.stocks];
+        let migrationHappened = false;
+
+        for (const stock of stocksToMigrate) {
+          try {
+            const results = await searchStocks(stock.code);
+            // Find best match: exact code match and market is US
+            const match = results.find(r => r.code === stock.code && r.market === 'US');
+            if (match) {
+              const idx = migratedStocks.findIndex(s => s.code === stock.code);
+              if (idx !== -1) {
+                migratedStocks[idx] = {
+                  ...migratedStocks[idx],
+                  secid: match.secid,
+                  market: 'US',
+                  name: match.name // Update name if needed, or keep existing
+                };
+                migrationHappened = true;
+              }
+            }
+          } catch (e) {
+            console.error(`Failed to migrate ${stock.code}`, e);
+          }
+        }
+
+        if (migrationHappened && isMounted) {
+          setGroups(prevGroups => {
+            const newGroups = [...prevGroups];
+            const gIdx = newGroups.findIndex(g => g.id === activeGroupId);
+            if (gIdx !== -1) {
+              newGroups[gIdx].stocks = migratedStocks;
+            }
+            return newGroups;
+          });
+          // Continue to next poll cycle to fetch prices with new secids
+          timeoutId = setTimeout(fetchPrices, 100);
+          return;
+        }
+      }
+      // -------------------------------------
+
+      // 1. Yahoo Stocks (Only explicit Yahoo suffixes now)
       const yahooSymbols = currentGroup.stocks
         .filter(s => s.type !== 'crypto' && isYahooStock(s.code))
         .map(s => s.code);
 
-      // 2. EastMoney Stocks (Non-Crypto, Non-Yahoo)
+      // 2. EastMoney Stocks (Everything else: CN, US, HK)
       const emSecids = currentGroup.stocks
         .filter(s => s.type !== 'crypto' && !isYahooStock(s.code))
         .map(s => s.secid);
@@ -453,8 +505,30 @@ const App: React.FC = () => {
                 ))}
               </div>
             </ScrollArea>
-            <div className="p-4 bg-muted/20 text-center text-xs text-muted-foreground">
+            <div className="p-4 bg-muted/20 text-center text-xs text-muted-foreground border-t">
               Drag to reorder • Edit names directly
+              <div className="mt-3 flex justify-center">
+                <ImportExportButtons
+                  groups={groups}
+                  onImport={(importedGroups: Group[]) => {
+                    const newGroups = [...groups];
+                    importedGroups.forEach((impGroup: Group) => {
+                      const existingGroupIndex = newGroups.findIndex(g => g.id === impGroup.id);
+                      if (existingGroupIndex !== -1) {
+                        // Merge stocks: add if not exists
+                        const existingStocks = newGroups[existingGroupIndex].stocks;
+                        const newStocks = impGroup.stocks.filter((s: Stock) => !existingStocks.some(es => es.code === s.code));
+                        newGroups[existingGroupIndex].stocks = [...existingStocks, ...newStocks];
+                      } else {
+                        // Add new group
+                        newGroups.push(impGroup);
+                      }
+                    });
+                    setGroups(newGroups);
+                    alert('Import successful!');
+                  }}
+                />
+              </div>
             </div>
           </div>
         ) : (

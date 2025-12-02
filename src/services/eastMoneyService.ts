@@ -67,9 +67,19 @@ export const searchStocks = async (keyword: string): Promise<Stock[]> => {
             const secid = item.QuoteID ? item.QuoteID.replace('|', '.') : `${secidType}.${item.Code}`;
 
             let market: 'CN' | 'HK' | 'US' | 'Other' = 'CN';
-            if (item._searchType === 14) market = 'CN';
-            else if (item._searchType === 31) market = 'HK';
-            else if (item._searchType === 41) market = 'US';
+            const secidPrefix = secid.split('.')[0];
+
+            if (['105', '106', '107'].includes(secidPrefix)) {
+                market = 'US';
+            } else if (secidPrefix === '116') {
+                market = 'HK';
+            } else if (item._searchType === 14) {
+                market = 'CN';
+            } else if (item._searchType === 31) {
+                market = 'HK';
+            } else if (item._searchType === 41) {
+                market = 'US';
+            }
 
             return {
                 code: item.Code,
