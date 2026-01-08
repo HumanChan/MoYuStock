@@ -172,6 +172,9 @@ const App: React.FC = () => {
 
   // Stock & Crypto Adaptive Polling
   useEffect(() => {
+    // 等待存储数据加载完成后再启动轮询
+    if (!groupsLoaded) return;
+
     let isMounted = true;
     let timeoutId: NodeJS.Timeout;
 
@@ -305,7 +308,7 @@ const App: React.FC = () => {
       isMounted = false;
       clearTimeout(timeoutId);
     };
-  }, [activeGroupId, isManagingGroups, isVisible]);
+  }, [groupsLoaded, activeGroupId, isManagingGroups, isVisible]);
 
   // Search Logic
   useEffect(() => {
